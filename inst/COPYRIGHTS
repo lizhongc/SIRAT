@@ -1,0 +1,23 @@
+SIRAT is distributed under the GNU General Public License, version 3 (GPL-3).
+Copyright Lizhong Chen.
+
+src/xoshiro.c implements xoshiro256** 1.0 and splitmix64 by David Blackman and Sebastiano
+Vigna, dedicated to the public domain, https://prng.di.unimi.it/ .
+
+R/sysdata.rda holds the built-in quality profiles (aggregate statistics only, no sequences):
+"nextseq-81" estimated from six public NextSeq 500/550 libraries of GEO series GSE172421,
+"novaseqx-150" from five human NovaSeq X libraries and "nextseq2000-66" from nine mouse NextSeq 2000
+RNA-seq libraries; their error rates were calibrated against GRCh38 or GRCm39.
+R/sysdata.rda also holds the ATAC-seq presets (fragment-length and midpoint-offset distributions,
+Tn5 insertion preference and GC weights; aggregate statistics only, no sequences), measured on five
+public ENCODE GM12878 ATAC-seq libraries (ENCFF415FEC, ENCFF646NWY, ENCFF981FXV, ENCFF962FMH,
+ENCFF440GRZ).
+R/sysdata.rda also holds the four gene baselines of simAbundance() (quantiles of Good-Turing
+proportions, no counts of single genes): "basal" from mouse mammary basal cells (GEO GSE227748),
+"H1975" from a human lung adenocarcinoma cell line (GEO GSE172421), "soleus" from mouse soleus
+muscle (GEO GSE338580) and "kidney" from TCGA kidney normal samples.
+
+The built-in salmon quantifications of makeBaseline() are not installed with the package; they are
+downloaded on first use from data-raw/baselines of https://github.com/lizhongc/SIRAT. They were
+made from GEO GSE172421 (H1975, GENCODE human releases 48-50) and GSE227748 (mouse mammary basal
+cells, GENCODE mouse releases M38-M39).

@@ -1,0 +1,22 @@
+# Hand-maintained NAMESPACE (this package does not use roxygen2).
+
+useDynLib(SIRAT, .registration = TRUE)
+
+# Expected abundance and known effects
+export(simAbundance, makeBaseline, makeDesign, registerCase, caseNames)
+# Biological variation
+export(simParams)
+# Counts
+export(simCounts, simFrac, simPairCounts)
+# Reads (FASTQ)
+export(simTPM, simFASTQ, simBulk, simCells, moleculesFromCounts, loadDroplets, simATAC, atacSampler)
+export(scanFasta, estimateQualityProfile, getQualityProfile, backgroundSequences)
+
+S3method(print, simTPM)
+S3method(print, qualityProfile)
+
+importFrom(stats, ave, dnorm, dpois, median, optim, plogis, pnorm, rchisq, rexp, rgamma, rnorm, rpois, runif, setNames)
+importFrom(utils, download.file, head, modifyList, read.delim, type.convert, write.table)
+importFrom(tools, R_user_dir)
+importFrom(Matrix, sparseMatrix, Matrix, colSums, rowSums)
+importFrom(methods, as)

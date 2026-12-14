@@ -1,0 +1,35 @@
+Package: SIRAT
+Type: Package
+Title: Simulation of Sequencing Data as Counts and FASTQ Files
+Version: 0.1.0
+Authors@R: person("Lizhong", "Chen", email = "chen.l@wehi.edu.au", role = c("aut", "cre", "cph"))
+Description: Simulates sequencing data from a known truth, either as count matrices or as
+    FASTQ files. Gene-level bulk RNA-seq counts come from baseline abundances (four built-in
+    reference profiles or user-given proportions), group and batch effects, gene-wise
+    dispersions from an inverse chi-square, log-normal or Pearson type III distribution with an
+    optional mean-dispersion trend, noisy samples and optional PCR amplification as a
+    Galton-Watson process; fractional counts and paired counts (two classes of reads per gene,
+    such as two alleles) are also simulated. Transcript-level designs with differential
+    transcript expression and usage are simulated as transcripts per million, from a baseline
+    estimated from salmon quantifications (built-in ones are downloaded on first use). Reads are
+    simulated as gzipped paired-end FASTQ files: bulk RNA-seq from a FASTA file of transcript
+    sequences and expression levels, droplet single-cell libraries (10x Chromium 3' and
+    Drop-seq) from molecule counts per cell with the loading of cells into droplets, and bulk
+    ATAC-seq from a genome FASTA file and the accessibility of regions around peak summits. The
+    read simulation covers fragment sampling with coverage bias, PCR duplicates and unique
+    molecular identifiers, Illumina quality profiles with calibrated sequencing errors, adapter
+    read-through, optical duplicates and Illumina read names, and records the origin of every
+    read. Sampling uses the xoshiro256** generator (Blackman and Vigna 2021)
+    <doi:10.1145/3460772> with one stream per chunk of reads, so the output is reproducible and
+    does not depend on the number of threads.
+License: GPL-3
+URL: https://github.com/lizhongc/SIRAT
+BugReports: https://github.com/lizhongc/SIRAT/issues
+Depends: R (>= 4.1.0)
+Imports: stats, utils, methods, tools, Matrix
+Suggests: testthat (>= 3.1.7)
+SystemRequirements: zlib, OpenMP (optional)
+Config/testthat/edition: 3
+Encoding: UTF-8
+Language: en-GB
+NeedsCompilation: yes

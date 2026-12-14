@@ -1,0 +1,85 @@
+% Hand-maintained documentation (SIRAT does not use roxygen2).
+\name{simFASTQ}
+\alias{simFASTQ}
+\title{Simulate paired-end FASTQ files from a simulated TPM matrix}
+\usage{
+simFASTQ(
+  x,
+  transcript.file,
+  output.dir,
+  quality.profile = "novaseqx-150",
+  nthreads = 1,
+  ...
+)
+}
+\arguments{
+\item{x}{A \code{simTPM} object from \code{\link[=simTPM]{simTPM()}}.}
+
+\item{transcript.file}{Transcriptome FASTA (GENCODE-style headers) that contains every
+simulated transcript; the reads are drawn from its sequences.}
+
+\item{output.dir}{Output directory for the FASTQ files and the metadata TSVs (created if
+needed). Use a new directory for every run.}
+
+\item{quality.profile}{Quality profile passed to \code{\link[=simBulk]{simBulk()}}: a
+built-in name (\code{"novaseqx-150"}, \code{"novaseqx-150-nextera"}, \code{"novaseqx-100"},
+\code{"novaseq6000-100"}, \code{"nextseq2000-66"}, \code{"nextseq500-81"}) or a
+profile object from \code{\link[=getQualityProfile]{getQualityProfile()}} or
+\code{\link[=estimateQualityProfile]{estimateQualityProfile()}}. The profile fixes
+the read length and adapter; fragment lengths follow the \code{simBulk()} defaults.}
+
+\item{nthreads}{Number of threads for \code{simBulk()}. The output does not depend
+on it.}
+
+\item{...}{Further arguments passed to \code{\link[=simBulk]{simBulk()}}, e.g.
+\code{degradation.rate}, \code{gc.bias}, \code{duplication.rate},
+\code{optical.duplication.rate}, \code{strandedness}, \code{umi.length} or
+\code{background} (a background file from \code{\link[=backgroundSequences]{backgroundSequences()}}).}
+}
+\value{
+Invisibly, the named vector of output file paths (the seven files plus any extra
+column files and \code{background}).
+}
+\description{
+Step 3 of the simulation: each column of \code{x$tpm}, placed in FASTA order
+(FASTA transcripts that are not simulated get 0), is passed to
+\code{\link[=simBulk]{simBulk()}} as the expression levels of one library
+with library size \code{x$library.size}, which writes \code{<sample>_R1.fastq.gz} and
+\code{<sample>_R2.fastq.gz} to \code{output.dir}. The sample names (\code{<group>_rep<k>})
+become file names, so they must not be empty, contain \code{/} or \code{\\}, or be
+\code{.} or \code{..}.
+}
+\details{
+Seven gzip TSV files are written to \code{output.dir}: \code{counts} (read pairs per
+transcript and library, from \code{simBulk()}), \code{tpm} (the TPM given to
+\code{simBulk()}), \code{lfc} (\code{x$lfcVsFirst}), \code{transcript.status}
+(\code{x$deVsFirst} as 0 / 1) and
+\code{gene.status} (one column per non-reference level; one row per gene for
+\code{gene.status}), \code{design} (\code{x$design}), and
+\code{targets} (one row per sample: \code{sample}, \code{R1}, \code{R2}, \code{I1} when
+UMIs are in an index read, and \code{simBulk()}'s \code{adapter.dimers} and, when
+molecules are simulated, \code{library.complexity}).
+
+Every further per-transcript column that \code{simBulk()} returns, such as
+\code{EffectiveLength} (with \code{degradation.rate} or \code{gc.bias}), \code{NOptical}
+(with \code{optical.duplication.rate}), and \code{NMolecules} and \code{NObserved} (when
+molecules are simulated), is written as \code{<column>.tsv.gz} in lower case, laid
+out like \code{counts}. With \code{background} (intronic, intergenic and rRNA reads),
+\code{background.tsv.gz} holds the background read pairs per record and library
+(\code{ID}, \code{source}, \code{Length}, one column per sample); \code{counts} keeps the
+transcript reads only. \code{targets} is written last. If the seven files already exist,
+every \code{R1} and \code{R2} file listed in \code{targets} exists, and the run was made
+from the same simulation (the same samples, library sizes and TPM), the function returns
+early with the same paths as the full run; otherwise the run is simulated again.
+}
+\examples{
+\dontrun{
+b <- makeBaseline("salmon", dist = "EB")
+tp <- simTPM(b, group = rep(c("A", "B"), each = 3), library.size = 3e7)
+set.seed(1)
+simFASTQ(tp, transcript.file = "gencode.v48.transcripts.fa.gz", output.dir = "sim", nthreads = 8)
+}
+}
+\seealso{
+\code{\link[=simTPM]{simTPM()}}
+}
