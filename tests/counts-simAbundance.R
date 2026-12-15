@@ -1,4 +1,6 @@
 source("preamble.R")
+## dist is one family for every group
+expectError(simAbundance(rep(LETTERS[1:4], each = 2), ngenes = 100, de = list(prop = 0.1, lfc = 2, dist = c("null", "uniform", "normal"))), "one family for every level")
 ## default baseline (basal) with G = its number of reference genes
 stopifnot(nrow(simAbundance(rep("A", 2))$abundance) == 34544)
 

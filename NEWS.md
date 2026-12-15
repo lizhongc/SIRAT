@@ -1,6 +1,6 @@
 # SIRAT 0.1.0
 
-* First version. Count simulation: `simParams()`, `simAbundance()`, `simCounts()`, `simFrac()`,
+* Count simulation: `simParams()`, `simAbundance()`, `simCounts()`, `simFrac()`,
   `simPairCounts()`. Transcript-level designs: `makeBaseline()`, `makeDesign()`, `registerCase()`,
   `caseNames()`, `simTPM()`, `simFASTQ()`. Reads: `simBulk()`, `simCells()`,
   `moleculesFromCounts()`, `loadDroplets()`, `atacSampler()`, `simATAC()`, `scanFasta()`,

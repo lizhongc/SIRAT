@@ -62,6 +62,9 @@ simBulk <- function(transcript.file, expression.levels, output.prefix, library.s
 
 # Coverage bias: degradation rate per kb and GC weights at GC = 0, 0.05, ..., 1
   degradation.rate <- .checkNumber(degradation.rate, "degradation.rate", 0, 100)
+  # every start weight of a fragment of length f is at most exp(-delta f); past exp(-700) the effective lengths
+  # leave the range of normal doubles and reach 0, which would look like transcripts shorter than fragment.length.min
+  if(degradation.rate / 1000 * fragment.length.min > 700) stop("degradation.rate x fragment.length.min is too large: with ", degradation.rate, " per kb, a fragment of ", fragment.length.min, " bases or more is captured with probability below exp(-700). Lower degradation.rate or fragment.length.min (their product, per kb, must be at most 700000).")
   if(!is.null(gc.bias)){
     if(is.character(gc.bias)){
       if(length(gc.bias) != 1L || !gc.bias %in% names(.gcPresets)) stop("gc.bias must be NULL, \"mild\", \"strong\" or 21 positive weights for GC = 0, 0.05, ..., 1.")

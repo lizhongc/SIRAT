@@ -84,6 +84,8 @@ simTPM <- function(baseline, group,
     stop("library.size must be positive and finite")
   if (length(library.size) == 1L) library.size <- rep(library.size, n)
   if (length(library.size) != n) stop("library.size must have one value or one per sample")
+  if (any(round(library.size) < 1 | round(library.size) > 999999999))
+    stop("library.size must round to a whole number of read pairs from 1 to 999999999")
 
   rows <- .geneRows(b)
   design <- if (is.data.frame(de)) .checkDesign(de, b, group, rows) else makeDesign(b, group, de)
@@ -137,15 +139,17 @@ print.simTPM <- function(x, ...) {
 # simFASTQ: simulate paired-end reads from a simTPM object with simBulk(),
 # one library per sample (multithreaded via `nthreads`) with the library sizes stored
 # in x$library.size, and write the truth. The TPM of the simulated transcripts is placed in
-# FASTA order (other FASTA transcripts get 0). Seven gzip TSV metadata files are written
+# FASTA order (other FASTA transcripts get 0). Eight gzip TSV metadata files are written
 # to `output.dir`: counts, tpm, lfc (x$lfcVsFirst), transcript.status (x$deVsFirst as
-# 0 / 1) and gene.status (one column per non-reference level), design, and targets (one row per sample: FASTQ paths and
+# 0 / 1) and gene.status (one column per non-reference level), design, settings (the
+# settings that determine the reads) and targets (one row per sample: FASTQ file names in output.dir and
 # simBulk's adapter.dimers / library.complexity). Any further
 # per-transcript column simBulk returns (EffectiveLength, NOptical, NMolecules,
 # NObserved) is written as <column>.tsv.gz, laid out like counts. With a background file
 # (background = , from backgroundSequences()) the background reads per record and sample are
-# written to background.tsv.gz (ID, source, Length, one column per sample). If the seven files
-# already exist and every R1 / R2 file listed in targets exists, the function returns early.
+# written to background.tsv.gz (ID, source, Length, one column per sample). If the eight files
+# already exist, every R1 / R2 file listed in targets exists and the run was made from the same
+# simulation and settings, the function returns early.
 # targets is written last, so its presence means the run finished.
 #   x                   a simTPM object.
 #   transcript.file     transcriptome FASTA (GENCODE-style headers) containing every
@@ -166,6 +170,10 @@ print.simTPM <- function(x, ...) {
 simFASTQ <- function(x, transcript.file, output.dir,
                      quality.profile = "novaseqx-150", nthreads = 1, ...) {
   if (!inherits(x, "simTPM")) stop("x must be made by simTPM()")
+  set <- intersect(names(list(...)), c("expression.levels", "output.prefix", "library.size", "simplify.transcript.names"))
+  if (length(set))
+    stop("simFASTQ() sets ", paste(set, collapse = ", "), " itself (from x and output.dir); do not pass ",
+         if (length(set) > 1L) "them" else "it", " in ...")
   n <- ncol(x$tpm)
   sn <- colnames(x$tpm)
   if (any(!nzchar(sn) | grepl("[/\\]", sn) | sn %in% c(".", "..")))
@@ -175,7 +183,8 @@ simFASTQ <- function(x, transcript.file, output.dir,
   output.dir <- normalizePath(output.dir)
 
   out.files <- .outputPaths(output.dir)
-  done <- .finishedRun(x, out.files)
+  settings <- .runSettings(x, quality.profile, list(...))
+  done <- .finishedRun(x, out.files, settings)
   if (!is.null(done)) {
     message("Reads already simulated!")
     return(invisible(done))
@@ -203,8 +212,9 @@ simFASTQ <- function(x, transcript.file, output.dir,
   transcript.file <- normalizePath(transcript.file)
   per.tx <- list()           # NReads and any further simBulk column, tx x samples
   bg <- NULL                 # background reads per record and sample (with simBulk's background =)
-  targets <- data.frame(sample = samples, R1 = paste0(prefix, "_R1.fastq.gz"),
-                        R2 = paste0(prefix, "_R2.fastq.gz"), stringsAsFactors = FALSE)
+  # targets holds file names relative to output.dir, so the folder can be moved
+  targets <- data.frame(sample = samples, R1 = paste0(samples, "_R1.fastq.gz"),
+                        R2 = paste0(samples, "_R2.fastq.gz"), stringsAsFactors = FALSE)
   for (i in seq_len(n)) {
     res <- simBulk(transcript.file = transcript.file,
                           expression.levels = tpm[, i],
@@ -227,8 +237,11 @@ simFASTQ <- function(x, transcript.file, output.dir,
       bg[[samples[i]]] <- b$NReads
     }
   }
-  i1 <- paste0(prefix, "_I1.fastq.gz")   # UMI index reads (umi.location = "I1")
-  if (all(file.exists(i1))) targets$I1 <- i1
+  # UMI index reads, listed only when this run wrote them (files of an earlier run may remain)
+  dots <- list(...)
+  if (!is.null(dots$umi.length) && dots$umi.length > 0 &&
+      (is.null(dots$umi.location) || match.arg(dots$umi.location, c("I1", "R1", "R2", "header")) == "I1"))
+    targets$I1 <- basename(paste0(prefix, "_I1.fastq.gz"))
 
   message("Saving metadata...")
   # Gene status per non-reference level: the design case, "Null" for the other
@@ -249,6 +262,7 @@ simFASTQ <- function(x, transcript.file, output.dir,
                out.files["transcript"])
   .writeTSV(gene, out.files["gene"])
   .writeTSV(x$design, out.files["design"])
+  .writeTSV(settings, out.files["settings"])
   if (!is.null(bg)) {
     out.files["background"] <- file.path(output.dir, "background.tsv.gz")
     .writeTSV(bg, out.files["background"])
@@ -263,22 +277,23 @@ simFASTQ <- function(x, transcript.file, output.dir,
 }
 
 # .finishedRun: the paths a finished simFASTQ() run of x in the folder of out.files returned (the
-# seven metadata files, then the background and the extra per-transcript tables that exist), or
+# eight metadata files, then the background and the extra per-transcript tables that exist), or
 # NULL if the run is unfinished (a file missing) or was made from another simulation: other
-# samples, library sizes (the column sums of counts) or TPM. Files are read as written (no quotes).
-.finishedRun <- function(x, out.files) {
+# samples, TPM or settings (the data frame of .runSettings, which holds the library sizes).
+# Files are read as written (no quotes).
+.finishedRun <- function(x, out.files, settings) {
   if (!all(file.exists(out.files))) return(NULL)
   rd <- function(f) utils::read.delim(f, quote = "", comment.char = "", check.names = FALSE, stringsAsFactors = FALSE)
   tg <- utils::read.delim(out.files["targets"], quote = "", comment.char = "", colClasses = "character")
   sn <- colnames(x$tpm)
-  if (!all(file.exists(c(tg$R1, tg$R2)))) return(NULL)
-  same <- identical(tg$sample, sn)
+  if (!all(file.exists(file.path(dirname(out.files[1]), c(tg$R1, tg$R2))))) return(NULL)
+  st <- utils::read.delim(out.files["settings"], quote = "", comment.char = "", colClasses = "character")
+  same <- identical(tg$sample, sn) && identical(st$setting, settings$setting) && identical(st$value, settings$value)
   if (same) {
-    cn <- rd(out.files["counts"])
     tp <- rd(out.files["tpm"])
     m <- match(rownames(x$tpm), tp$TranscriptID)
-    same <- all(sn %in% names(cn)) && isTRUE(all.equal(unname(colSums(cn[sn])), round(as.numeric(x$library.size)))) &&
-      !anyNA(m) && isTRUE(all.equal(unname(as.matrix(tp[m, sn])), unname(x$tpm), check.attributes = FALSE))
+    same <- !anyNA(m) && all(sn %in% names(tp)) &&
+      isTRUE(all.equal(unname(as.matrix(tp[m, sn])), unname(x$tpm), check.attributes = FALSE))
   }
   if (!same) {
     message("output.dir holds the reads of another simulation; simulating again.")
@@ -290,13 +305,32 @@ simFASTQ <- function(x, transcript.file, output.dir,
   c(out.files, ef[file.exists(ef)])
 }
 
-# .outputPaths: the seven metadata files simFASTQ() writes to `output.dir` (here `dest`), named
+# .runSettings: the settings that determine the reads of a simFASTQ() run, as a data frame of
+# setting and value (text): the quality profile, the library sizes and every argument passed on
+# to simBulk() in dots. nthreads is left out (the output does not depend on it), and so is the
+# transcript file, which may move (the TPM check covers its transcripts). A value longer than 200 characters (e.g. a profile object) is
+# stored as the MD5 of its serialisation.
+.runSettings <- function(x, quality.profile, dots) {
+  v <- c(list(quality.profile = quality.profile,
+              library.size = round(as.numeric(x$library.size))), dots)
+  txt <- vapply(v, function(a) {
+    d <- paste(deparse(a, width.cutoff = 500L), collapse = " ")
+    if (nchar(d) <= 200L) return(d)
+    f <- tempfile()
+    on.exit(unlink(f))
+    saveRDS(a, f, compress = FALSE)
+    paste0("md5:", unname(tools::md5sum(f)))
+  }, "")
+  data.frame(setting = names(v), value = unname(txt), stringsAsFactors = FALSE)
+}
+
+# .outputPaths: the eight metadata files simFASTQ() writes to `output.dir` (here `dest`), named
 # (the output contract; their presence means the run is finished).
 .outputPaths <- function(dest) {
   files <- file.path(dest, c("counts.tsv.gz", "targets.tsv.gz", "tpm.tsv.gz",
                              "transcript.status.tsv.gz", "gene.status.tsv.gz",
-                             "lfc.tsv.gz", "design.tsv.gz"))
-  names(files) <- c("counts", "targets", "tpm", "transcript", "gene", "lfc", "design")
+                             "lfc.tsv.gz", "design.tsv.gz", "settings.tsv.gz"))
+  names(files) <- c("counts", "targets", "tpm", "transcript", "gene", "lfc", "design", "settings")
   files
 }
 

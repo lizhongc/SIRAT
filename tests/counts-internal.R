@@ -18,10 +18,12 @@ stopifnot(all(abs(x) <= 1.5), abs(mean(x)) < 0.1, near(var(x), 1.5^2 / 3, 0.1))
 x <- makeLFC(5000, 2, prop = 0.5, lfc = 2, dist = "normal")[, 2]
 x <- x[x != 0]
 stopifnot(abs(mean(x)) < 0.1, near(sd(x), 2, 0.05), all(makeLFC(10, 1) == 0))
-# one setting per later group
+# prop and lfc per later group; one dist for every group
 set.seed(31)
-m <- makeLFC(4000, 3, prop = c(0.1, 0.05), lfc = c(1, 2), dist = c("null", "normal"))
-stopifnot(sum(m[, 2] != 0) == 400, sum(m[, 3] != 0) == 200, all(abs(m[m[, 2] != 0, 2]) == 1), near(sd(m[m[, 3] != 0, 3]), 2, 0.15))
+m <- makeLFC(4000, 3, prop = c(0.1, 0.05), lfc = c(1, 2), dist = "normal")
+stopifnot(sum(m[, 2] != 0) == 400, sum(m[, 3] != 0) == 200, near(sd(m[m[, 2] != 0, 2]), 1, 0.1), near(sd(m[m[, 3] != 0, 3]), 2, 0.15))
+expectError(makeLFC(10, 3, dist = c("null", "normal")), "one family for every level")
+expectError(makeLFC(10, 4, dist = c("null", "uniform", "normal")), "one family for every level")
 # draws are stable across versions (values saved from an earlier version)
 set.seed(5)
 m <- makeLFC(1000, 3, prop = 0.1, lfc = 1.5, dist = "uniform")

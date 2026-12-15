@@ -8,10 +8,11 @@
  * sequences, whose fragments cannot be told apart.
  *
  * Format accepted:
- *   - a header line starts with '>'; the name is the rest of the line, or, with simplify, the part
- *     before the first space or '|' (e.g. ">ENST0001.1|ENSG...|..." gives "ENST0001.1");
- *   - a header line starting with ">#" is a comment (the shares line of a background file) and is
- *     skipped, with any lines under it;
+ *   - a header line starts with '>'; trailing spaces and tabs are removed; the name is the rest of
+ *     the line, or, with simplify, the part before the first space, tab or '|' (e.g.
+ *     ">ENST0001.1|ENSG...|..." gives "ENST0001.1");
+ *   - a header line starting with ">#shares " is the shares line of a background file and is
+ *     skipped, with any lines under it; any other header, ">#..." included, starts a record;
  *   - all following non-header lines up to the next header are concatenated into the sequence;
  *     letters are upper-cased, U is read as T and any other letter but A, C, G, T, N (IUPAC codes)
  *     as N, and characters that are not letters (gaps, '*', spaces) are dropped;
@@ -20,6 +21,12 @@
  *   - errors: a file that cannot be opened, text before the first header, an empty name, a
  *     transcript without sequence, no transcript at all, or a name used twice.
  * gzopen reads uncompressed files transparently, so one code path serves both.
+ *
+ * Memory. While a file is read, the open gzFile, the line buffer and the sequence of the open
+ * transcript are held in the sirat_fasta itself (fp, ln, pend), not in locals, so that
+ * sirat_fasta_free releases them too. An R allocation that fails (R_Calloc, R_Realloc) jumps out
+ * of the reader; the entry points in R_exports.c then free the sirat_fasta (run_held), and nothing
+ * leaks.
  */
 
 #include <stdio.h>
@@ -83,19 +90,33 @@ int sirat_read_line(void *fp, sirat_line *ln)
 }
 
 /*
- * grow -- make room for at least one more transcript in fa: when full, the capacity of the name,
- * sequence and length arrays is doubled (first 1024), so n transcripts cost O(n) copying overall.
+ * reserve -- make room for at least need transcripts in fa: the capacity of the name, sequence and
+ * length arrays is doubled (first 1024) until it reaches need, so n transcripts cost O(n) copying
+ * overall. fa->cap is updated only after all three arrays have grown, so an allocation error that
+ * jumps out leaves fa consistent (each array holds at least fa->cap >= fa->n entries).
  */
-static void grow(sirat_fasta *fa)
+static void reserve(sirat_fasta *fa, int need)
 {
-	if (fa->n < fa->cap)
+	int cap = fa->cap;
+	if (need <= cap)
 	{
 		return;
 	}
-	fa->cap = fa->cap ? 2 * fa->cap : 1024;
-	fa->name = R_Realloc(fa->name, fa->cap, char *);
-	fa->seq = R_Realloc(fa->seq, fa->cap, char *);
-	fa->len = R_Realloc(fa->len, fa->cap, int);
+	cap = cap ? cap : 1024;
+	while (cap < need)
+	{
+		cap *= 2;
+	}
+	fa->name = R_Realloc(fa->name, cap, char *);
+	fa->seq = R_Realloc(fa->seq, cap, char *);
+	fa->len = R_Realloc(fa->len, cap, int);
+	fa->cap = cap;
+}
+
+/* grow -- make room for at least one more transcript in fa (reserve). */
+static void grow(sirat_fasta *fa)
+{
+	reserve(fa, fa->n + 1);
 }
 
 /* qsort comparison of two name pointers (strcmp order), used to find duplicated names. */
@@ -105,12 +126,13 @@ static int cmp_name(const void *a, const void *b)
 }
 
 /*
- * finish -- close the last transcript fa->n - 1: take over the sequence collected in seqbuf
+ * finish -- close the last transcript fa->n - 1: take over the sequence collected in fa->pend
  * (seqlen characters), shrink it to seqlen + 1 bytes and zero-terminate it.
  * Return: 0, or 1 with a message in msg if the transcript has no sequence.
- * The buffer becomes owned by fa; the caller starts a new buffer for the next transcript.
+ * On success the buffer moves from fa->pend to fa->seq and fa->pend becomes NULL, so the caller
+ * starts a new buffer for the next transcript; on failure it stays in fa->pend (freed with fa).
  */
-static int finish(sirat_fasta *fa, char *seqbuf, int seqlen, char *msg)
+static int finish(sirat_fasta *fa, int seqlen, char *msg)
 {
 	int k = fa->n - 1;
 	if (seqlen < 1)
@@ -119,23 +141,76 @@ static int finish(sirat_fasta *fa, char *seqbuf, int seqlen, char *msg)
 		return 1;
 	}
 	fa->len[k] = seqlen;
-	fa->seq[k] = R_Realloc(seqbuf, seqlen + 1, char);
+	fa->seq[k] = R_Realloc(fa->pend, seqlen + 1, char);
+	fa->pend = NULL;
 	fa->seq[k][seqlen] = 0;
 	return 0;
 }
 
 /*
+ * header_line -- prepare the header line in ln (starting with '>', len characters): remove trailing
+ * spaces and tabs and, with simplify, cut it at the first space, tab or '|' after the '>'.
+ * Return: the new length.
+ */
+static int header_line(char *ln, int len, int simplify)
+{
+	int k;
+	while (len > 1 && (ln[len - 1] == ' ' || ln[len - 1] == '\t'))
+	{
+		len--;
+	}
+	ln[len] = 0;
+	if (simplify)
+	{
+		for (k = 1; k < len; k++)
+		{
+			if (ln[k] == '|' || ln[k] == ' ' || ln[k] == '\t')
+			{
+				ln[k] = 0;
+				return k;
+			}
+		}
+	}
+	return len;
+}
+
+/*
+ * close_input -- end the reading of fa: close fa->fp and release the line buffer and any pending
+ * sequence (all may be empty). Return: the result of gzclose (Z_OK when no file was open).
+ */
+static int close_input(sirat_fasta *fa)
+{
+	int z = Z_OK;
+	if (fa->fp != NULL)
+	{
+		z = gzclose((gzFile)fa->fp);
+		fa->fp = NULL;
+	}
+	R_Free(fa->ln.buf);
+	fa->ln.cap = 0;
+	R_Free(fa->pend);
+	return z;
+}
+
+/* is_shares -- whether the header line ln is the shares line of a background file. */
+static int is_shares(const char *ln)
+{
+	return strncmp(ln, ">#shares ", 9) == 0;
+}
+
+/*
  * sirat_fasta_read -- read all transcripts of a FASTA file.
  * Input: path, a plain or gzipped FASTA file; simplify, nonzero to cut each name at the first
- * space or '|'.
+ * space, tab or '|'.
  * Output: fa filled with n transcripts in file order. Return 0 on success, otherwise 1 with an
  * error message in msg; on failure fa is freed and left empty.
  * Method: a single pass over the lines (sirat_read_line).
  *   - Blank lines are skipped.
- *   - A header line closes the open transcript (finish), if any, and opens a new one, except a ">#"
- *     comment header, which leaves no transcript open, so that the lines under it are skipped. With simplify,
- *     the header is cut at the first ' ' or '|' after the '>'; the name is the text after '>' and
- *     must not be empty (a header "> x" is therefore an error when simplified).
+ *   - A header line closes the open transcript (finish), if any, and opens a new one, except the
+ *     ">#shares " line, which leaves no transcript open, so that the lines under it are skipped.
+ *     Trailing spaces and tabs are removed, and with simplify the header is cut at the first space,
+ *     tab or '|' after the '>' (header_line); the name is the text after '>' and must not be empty
+ *     (a header "> x" is therefore an error when simplified).
  *   - Any other line is upper-cased and appended to the sequence buffer, which grows to twice the
  *     needed size when full (amortised linear time).
  *   - At end of file the last transcript is closed; a zlib error (a truncated or corrupt gzip
@@ -146,37 +221,35 @@ static int finish(sirat_fasta *fa, char *seqbuf, int seqlen, char *msg)
  */
 int sirat_fasta_read(const char *path, int simplify, sirat_fasta *fa, char *msg)
 {
-	gzFile fp;
-	sirat_line ln = {NULL, 0};
-	char *seqbuf = NULL;
+	char *line;
 	int seqlen = 0;
 	int seqcap = 0;
 	int len;
 	int k;
 	int bad = 0;
 	int open = 0;           /* a transcript is open (its sequence lines follow) */
-	int comment = 0;        /* under a ">#" comment header */
+	int comment = 0;        /* under the ">#shares " line */
 	char **sorted;
 
 	memset(fa, 0, sizeof(sirat_fasta));
-	fp = gzopen(path, "rb");
-	if (fp == NULL)
+	fa->fp = gzopen(path, "rb");
+	if (fa->fp == NULL)
 	{
 		snprintf(msg, SIRAT_MSG_LEN, "cannot open the FASTA file '%s'", path);
 		return 1;
 	}
-	while (!bad && (len = sirat_read_line(fp, &ln)) >= 0)
+	while (!bad && (len = sirat_read_line(fa->fp, &fa->ln)) >= 0)
 	{
+		line = fa->ln.buf;
 		if (len == 0)
 		{
 			continue;
 		}
-		if (ln.buf[0] == '>')
+		if (line[0] == '>')
 		{
 			if (open)
 			{
-				bad = finish(fa, seqbuf, seqlen, msg);
-				seqbuf = NULL;
+				bad = finish(fa, seqlen, msg);
 				seqlen = 0;
 				seqcap = 0;
 				open = 0;
@@ -185,31 +258,21 @@ int sirat_fasta_read(const char *path, int simplify, sirat_fasta *fa, char *msg)
 					break;
 				}
 			}
-			comment = ln.buf[1] == '#';
+			comment = is_shares(line);
 			if (comment)
 			{
 				continue;
 			}
-			if (simplify)
-			{
-				for (k = 1; k < len; k++)
-				{
-					if (ln.buf[k] == '|' || ln.buf[k] == ' ')
-					{
-						ln.buf[k] = 0;
-						break;
-					}
-				}
-			}
-			if (ln.buf[1] == 0)
+			header_line(line, len, simplify);
+			if (line[1] == 0)
 			{
 				snprintf(msg, SIRAT_MSG_LEN, "every transcript needs a name");
 				bad = 1;
 				break;
 			}
 			grow(fa);
-			fa->name[fa->n] = R_Calloc(strlen(ln.buf + 1) + 1, char);
-			strcpy(fa->name[fa->n], ln.buf + 1);
+			fa->name[fa->n] = R_Calloc(strlen(line + 1) + 1, char);
+			strcpy(fa->name[fa->n], line + 1);
 			fa->seq[fa->n] = NULL;
 			fa->len[fa->n] = 0;
 			fa->n++;
@@ -230,13 +293,13 @@ int sirat_fasta_read(const char *path, int simplify, sirat_fasta *fa, char *msg)
 			if (seqlen + len + 1 > seqcap)
 			{
 				seqcap = 2 * (seqlen + len + 1);
-				seqbuf = R_Realloc(seqbuf, seqcap, char);
+				fa->pend = R_Realloc(fa->pend, seqcap, char);
 			}
 			/* bases: upper case; A, C, G, T, N kept, U read as T, any other letter (IUPAC codes)
 			   as N; characters that are not letters (gaps '-', '.', '*', spaces) are dropped */
 			for (k = 0; k < len; k++)
 			{
-				int c = toupper((unsigned char)ln.buf[k]);
+				int c = toupper((unsigned char)line[k]);
 				if (!isalpha(c))
 				{
 					continue;
@@ -249,7 +312,7 @@ int sirat_fasta_read(const char *path, int simplify, sirat_fasta *fa, char *msg)
 				{
 					c = 'N';
 				}
-				seqbuf[seqlen++] = (char)c;
+				fa->pend[seqlen++] = (char)c;
 			}
 		}
 	}
@@ -257,7 +320,7 @@ int sirat_fasta_read(const char *path, int simplify, sirat_fasta *fa, char *msg)
 	{
 		/* end of input also comes from a read error, such as a gzip stream cut short or a bad CRC */
 		int zerr;
-		gzerror(fp, &zerr);
+		gzerror(fa->fp, &zerr);
 		if (zerr != Z_OK)
 		{
 			snprintf(msg, SIRAT_MSG_LEN, "the FASTA file '%s' is truncated or corrupt", path);
@@ -271,16 +334,13 @@ int sirat_fasta_read(const char *path, int simplify, sirat_fasta *fa, char *msg)
 	}
 	if (!bad && open)
 	{
-		bad = finish(fa, seqbuf, seqlen, msg);
-		seqbuf = NULL;
+		bad = finish(fa, seqlen, msg);
 	}
-	if (gzclose(fp) != Z_OK && !bad)
+	if (close_input(fa) != Z_OK && !bad)
 	{
 		snprintf(msg, SIRAT_MSG_LEN, "the FASTA file '%s' is truncated or corrupt", path);
 		bad = 1;
 	}
-	R_Free(ln.buf);
-	R_Free(seqbuf);
 	if (!bad)
 	{
 		sorted = R_Calloc(fa->n, char *);
@@ -311,37 +371,40 @@ int sirat_fasta_read(const char *path, int simplify, sirat_fasta *fa, char *msg)
  * sirat_fasta_headers -- the header lines and sequence lengths of a FASTA file, without keeping
  * the sequences (simBulk reads the shares and the record descriptions of a background file).
  * Input: path, a plain or gzipped FASTA file.
- * Output: fa with n records in file order: name[k] the whole header line after '>' (">#" comment
- * lines included, with length 0), len[k] the number of sequence characters under it, seq[k] NULL.
+ * Output: fa with n records in file order: name[k] the header line after '>' without trailing
+ * spaces and tabs (the ">#shares " line included, with length 0), len[k] the number of bases under
+ * it (letters, as kept by sirat_fasta_read), seq[k] NULL.
  * Return 0, or 1 with a message in msg (file not readable, text before the first header,
  * truncated or corrupt file, no header); on failure fa is freed.
  */
 int sirat_fasta_headers(const char *path, sirat_fasta *fa, char *msg)
 {
-	gzFile fp;
-	sirat_line ln = {NULL, 0};
+	char *line;
 	int len;
+	int k;
 	int bad = 0;
 	int zerr;
 
 	memset(fa, 0, sizeof(sirat_fasta));
-	fp = gzopen(path, "rb");
-	if (fp == NULL)
+	fa->fp = gzopen(path, "rb");
+	if (fa->fp == NULL)
 	{
 		snprintf(msg, SIRAT_MSG_LEN, "cannot open the FASTA file '%s'", path);
 		return 1;
 	}
-	while ((len = sirat_read_line(fp, &ln)) >= 0)
+	while ((len = sirat_read_line(fa->fp, &fa->ln)) >= 0)
 	{
+		line = fa->ln.buf;
 		if (len == 0)
 		{
 			continue;
 		}
-		if (ln.buf[0] == '>')
+		if (line[0] == '>')
 		{
+			len = header_line(line, len, 0);
 			grow(fa);
 			fa->name[fa->n] = R_Calloc(len, char);
-			strcpy(fa->name[fa->n], ln.buf + 1);
+			strcpy(fa->name[fa->n], line + 1);
 			fa->seq[fa->n] = NULL;
 			fa->len[fa->n] = 0;
 			fa->n++;
@@ -354,16 +417,22 @@ int sirat_fasta_headers(const char *path, sirat_fasta *fa, char *msg)
 		}
 		else
 		{
-			fa->len[fa->n - 1] += len;
+			for (k = 0; k < len; k++)
+			{
+				if (isalpha((unsigned char)line[k]))
+				{
+					fa->len[fa->n - 1]++;
+				}
+			}
 		}
 	}
-	gzerror(fp, &zerr);
+	gzerror(fa->fp, &zerr);
 	if (!bad && zerr != Z_OK)
 	{
 		snprintf(msg, SIRAT_MSG_LEN, "the FASTA file '%s' is truncated or corrupt", path);
 		bad = 1;
 	}
-	if (gzclose(fp) != Z_OK && !bad)
+	if (close_input(fa) != Z_OK && !bad)
 	{
 		snprintf(msg, SIRAT_MSG_LEN, "the FASTA file '%s' is truncated or corrupt", path);
 		bad = 1;
@@ -373,7 +442,6 @@ int sirat_fasta_headers(const char *path, sirat_fasta *fa, char *msg)
 		snprintf(msg, SIRAT_MSG_LEN, "no header found in the FASTA file '%s'", path);
 		bad = 1;
 	}
-	R_Free(ln.buf);
 	if (bad)
 	{
 		sirat_fasta_free(fa);
@@ -384,13 +452,15 @@ int sirat_fasta_headers(const char *path, sirat_fasta *fa, char *msg)
 /*
  * sirat_fasta_append -- move the records of src to the end of dst (the background records of
  * simBulk after the transcripts); names and sequences are moved, not copied, and src is left empty.
+ * The room in dst is reserved before any record moves, so an allocation error leaves every record in
+ * exactly one of the two tables (each is freed once).
  */
 void sirat_fasta_append(sirat_fasta *dst, sirat_fasta *src)
 {
 	int k;
+	reserve(dst, dst->n + src->n);
 	for (k = 0; k < src->n; k++)
 	{
-		grow(dst);
 		dst->name[dst->n] = src->name[k];
 		dst->seq[dst->n] = src->seq[k];
 		dst->len[dst->n] = src->len[k];
@@ -460,12 +530,14 @@ void sirat_fasta_first(const sirat_fasta *fa, int *first)
 }
 
 /*
- * sirat_fasta_free -- release everything allocated by sirat_fasta_read and zero fa (so it may be
- * freed again or reused).
+ * sirat_fasta_free -- release everything allocated by sirat_fasta_read or sirat_fasta_headers,
+ * including the reading state of a read that was interrupted by an R error (open file, buffers),
+ * and zero fa (so it may be freed again or reused).
  */
 void sirat_fasta_free(sirat_fasta *fa)
 {
 	int k;
+	close_input(fa);
 	for (k = 0; k < fa->n; k++)
 	{
 		R_Free(fa->name[k]);

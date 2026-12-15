@@ -19,17 +19,19 @@
   if(!setequal(names(sh), src) || anyNA(sh) || any(sh < 0)) stop("background: the shares line must give intronic, intergenic and rRNA, each a number >= 0.")
   sh <- sh[src]
   if(sum(sh) >= 1) stop("background: the shares must add up to less than 1.")
-  k <- !grepl("^#", h$header)
+  k <- !grepl("^#shares ", h$header)
   hd <- h$header[k]
   if(!length(hd)) stop("background: the file has no records.")
-  id <- sub(" .*", "", hd)
+  id <- sub("[ \t].*", "", hd)
   source <- sub("\\..*", "", id)
   if(any(!source %in% src)) stop("background: record names must start with their source, intronic, intergenic or rRNA, and a dot (first: ", id[!source %in% src][1], ").")
   group <- match(source, src)
   weight <- rep(1, length(id))
   ii <- which(group == 1L)
   if(length(ii)){
-    key <- sub("\\.[0-9]+$", "", sub("[ |].*", "", .Call(C_fastaHeaders, transcript.file)$header))
+    # the transcript records as simBulk reads them (the shares line is not one), names cut as with simplify
+    th <- .Call(C_fastaHeaders, transcript.file)$header
+    key <- sub("\\.[0-9]+$", "", sub("[ \t|].*", "", th[!grepl("^#shares ", th)]))
     listed <- lapply(strsplit(sub(".* ", "", hd[ii]), ",", fixed=TRUE), function(x) match(sub("\\.[0-9]+$", "", x), key))
     if(sh[["intronic"]] > 0 && all(vapply(listed, function(m) all(is.na(m)), NA))) stop("background: no transcript listed in the intronic records is in transcript.file (a different annotation?).")
     weight[ii] <- vapply(listed, function(m) sum(expression.levels[m], na.rm=TRUE), 0)

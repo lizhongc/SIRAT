@@ -3,7 +3,7 @@
 # Totals T = simCounts(abundance, params, library.size, group, composition)$counts. The log2 ratio of gene g in
 # sample i is eta_gi = log2(pi_gi / (1 - pi_gi)) = beta_g,c(i) + e_gi, e_gi ~ N(0, sigma_gi^2), with
 # sigma_gi = sigma_c(i) exp(tau z_g), z_g ~ N(0, 1) (tau = 0: no gene-wise variation); A1 ~ Binomial(T, pi), A2 = T - A1.
-# ratio: list(prop, lfc, dist) for makeLFC() (values per later group named by level or in level order, as de in
+# ratio: list(prop, lfc, dist) for makeLFC() (prop and lfc per later group named by level or in level order, as de in
 # simAbundance()), or a G x nlevels(group) matrix of log2-ratio effects. The first group is the reference: its
 # effects are those of the spec (0 for makeLFC), so a gene without a differential ratio has pi = 1/2 on the eta scale.
 # sigma: one value, or one per group (as params$mean). group: needed only for a plain abundance matrix.
@@ -34,7 +34,7 @@ simPairCounts <- function(abundance, params = simParams(), ratio = list(prop = 0
   z <- stats::rnorm(G)
   sgm <- outer(exp(tau * z), sg)
   eta <- beta[, as.integer(group), drop = FALSE] + matrix(stats::rnorm(G * n), G, n) * sgm
-  pi <- 2^eta / (1 + 2^eta)
+  pi <- stats::plogis(eta * log(2))   # 2^eta / (1 + 2^eta), without overflow
   A1 <- matrix(as.integer(stats::rbinom(G * n, total, pi)), G, n, dimnames = dimnames(total))
   dimnames(eta) <- dimnames(pi) <- dimnames(sgm) <- dimnames(total)
   dimnames(beta) <- list(rownames(total), levels(group))

@@ -78,18 +78,21 @@ double sirat_rbeta(sirat_xo *, double, double);
 
 typedef struct
 {
+	char *buf;              /* line buffer, grown as needed */
+	int cap;                /* allocated size of buf */
+} sirat_line;
+
+typedef struct
+{
 	int n;                  /* number of transcripts read */
 	int cap;                /* allocated slots in the arrays below */
 	char **name;            /* transcript names in FASTA order */
 	char **seq;             /* upper-cased sequences */
 	int *len;               /* sequence lengths */
+	void *fp;               /* while reading: the open gzFile, NULL otherwise */
+	sirat_line ln;          /* while reading: the line buffer */
+	char *pend;             /* while reading: the sequence of the open transcript */
 } sirat_fasta;
-
-typedef struct
-{
-	char *buf;              /* line buffer, grown as needed */
-	int cap;                /* allocated size of buf */
-} sirat_line;
 
 int sirat_read_line(void *, sirat_line *);
 int sirat_fasta_read(const char *, int, sirat_fasta *, char *);

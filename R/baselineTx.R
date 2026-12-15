@@ -263,6 +263,8 @@ makeBaseline <- function(dir = NULL, dist = c("EB", "observed", "GT", "LN2", "Zi
   # Stage 1: gene read shares; never-seen genes stay at zero.
   K <- round(rowsum(q$reads, ann$GeneID))
   seen <- rowSums(K) > 0
+  if (sum(seen) < 2)
+    stop("at least 2 genes with reads are needed to estimate a baseline; the quantification has ", sum(seen))
   pg <- setNames(numeric(nrow(K)), rownames(K))
   pg[seen] <- .geneShares(K[seen, , drop = FALSE], dist)
 

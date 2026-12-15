@@ -9,7 +9,7 @@ scanFasta(transcript.file, simplify.transcript.names = FALSE)
 }
 \arguments{
   \item{transcript.file}{character string giving the name of a FASTA or gzipped FASTA file.}
-  \item{simplify.transcript.names}{logical; if \code{TRUE}, names are cut at the first space or \code{|}.}
+  \item{simplify.transcript.names}{logical; if \code{TRUE}, names are cut at the first space, tab or \code{|}. Trailing spaces and tabs are always removed from names, and a header starting with \code{#} is an ordinary record.}
 }
 \details{
 Sequences are read as by \code{\link{simBulk}} (upper case, \code{U} as \code{T}, other letters than A, C, G, T, N as \code{N}, characters that are not letters dropped) before they are compared, so sequences that differ only in case are duplicates.

@@ -37,7 +37,8 @@ level; or a design data frame (\code{GeneID}, \code{level}, \code{case}, \code{l
 sets one gene-wise factor per transcript or per gene. PCR (\code{duplication.rate}) is
 not allowed: the PCR of reads is set in \code{\link[=simFASTQ]{simFASTQ()}}.}
 
-\item{library.size}{Library size (read pairs) per sample: one value or one per sample.
+\item{library.size}{Library size (read pairs) per sample: one value or one per sample,
+each rounding to a whole number from 1 to 999999999.
 It gives the expected counts of a dispersion trend and is used by
 \code{\link[=simFASTQ]{simFASTQ()}}.}
 

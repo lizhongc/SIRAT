@@ -1,26 +1,25 @@
 # Log2 fold changes for a multi-group design: for each level after the first, round(prop * G) genes
 # are chosen at random and given a log2 fold change relative to the first level, drawn by dist:
 # "null" +lfc or -lfc with equal probability; "uniform" U(-lfc, lfc); "normal" N(0, sd = lfc).
-# prop, lfc and dist are one value for every later level, or one value per later level (in level order).
+# prop and lfc are one value for every later level, or one value per later level (in level order); dist is one
+# value, the same family for every level.
 # Returns a G x nlevels matrix; column 1 is zero.
-makeLFC <- function(G, nlevels, prop = 0.1, lfc = 2, dist = c("null", "uniform", "normal")) {
-  dists <- c("null", "uniform", "normal")
-  if (identical(dist, dists)) dist <- "null"
-  if (!is.character(dist) || anyNA(dist) || !all(dist %in% dists)) stop("dist must be \"null\", \"uniform\" or \"normal\"")
+makeLFC <- function(G, nlevels, prop = 0.1, lfc = 2, dist = "null") {
+  if (!is.character(dist) || length(dist) != 1 || !dist %in% c("null", "uniform", "normal"))
+    stop("dist must be one of \"null\", \"uniform\" or \"normal\": one family for every level")
   if (!is.numeric(prop) || anyNA(prop) || any(prop < 0 | prop > 1)) stop("prop must be in [0, 1]")
   if (!is.numeric(lfc) || any(!is.finite(lfc)) || any(lfc <= 0)) stop("lfc must be positive numbers")
   nl <- max(nlevels - 1, 0)
-  for (x in list(prop, lfc, dist)) {
-    if (length(x) != 1 && length(x) != nl) stop("prop, lfc and dist must have one value, or one per level after the first (", nl, ")")
+  for (x in list(prop, lfc)) {
+    if (length(x) != 1 && length(x) != nl) stop("prop and lfc must have one value, or one per level after the first (", nl, ")")
   }
   out <- matrix(0, G, nlevels)
   if (nlevels > 1) {
     prop <- rep_len(prop, nl)
     lfc <- rep_len(lfc, nl)
-    dist <- rep_len(dist, nl)
     for (l in 2:nlevels) {
       i <- sample(G, round(prop[l - 1] * G))
-      out[i, l] <- .drawLFC(length(i), lfc[l - 1], dist[l - 1])
+      out[i, l] <- .drawLFC(length(i), lfc[l - 1], dist)
     }
   }
   out
@@ -35,7 +34,7 @@ makeLFC <- function(G, nlevels, prop = 0.1, lfc = 2, dist = c("null", "uniform",
 }
 
 # G x nlevels(f) matrix of log2 effects from spec: a G x nlevels(f) matrix used as given, or list(prop, lfc, dist)
-# passed to makeLFC(), whose values may be one per level after the first, named by level or in level order.
+# passed to makeLFC(), whose prop and lfc may be one per level after the first, named by level or in level order.
 # name and what are used in messages (e.g. "de" and "group"). Used by simAbundance() and simPairCounts().
 .effectMatrix <- function(G, f, spec, name, what) {
   L <- nlevels(f)
@@ -43,7 +42,7 @@ makeLFC <- function(G, nlevels, prop = 0.1, lfc = 2, dist = c("null", "uniform",
     if (!identical(dim(spec), c(as.integer(G), L))) stop(name, " matrix must be ngenes x nlevels(", what, ")")
     return(spec)
   }
-  for (field in intersect(names(spec), c("prop", "lfc", "dist"))) {
+  for (field in intersect(names(spec), c("prop", "lfc"))) {
     x <- spec[[field]]
     if (length(x) > 1 && !is.null(names(x))) {
       if (!setequal(names(x), levels(f)[-1])) stop(name, "$", field, " names must be the ", what, " levels after the first: ", paste(levels(f)[-1], collapse = ", "))
@@ -57,7 +56,8 @@ makeLFC <- function(G, nlevels, prop = 0.1, lfc = 2, dist = c("null", "uniform",
 # log2 a_gi = log2 p_g + lfc_g,group(i) + blfc_g,batch(i), every column rescaled to sum to 1, with
 # Good-Turing baseline p_g from .baselineProps(ngenes, baseline) (ngenes = NULL: the number of reference genes). de and be: list(prop, lfc, dist) passed to
 # makeLFC() for the groups and the batches, or G x levels matrices of log2 effects (first level 0); in the
-# lists, prop, lfc and dist may have one value per level after the first, named by level or in level order.
+# lists, prop and lfc may have one value per level after the first, named by level or in level order; dist is one
+# family for every level.
 # effects: "centred" (default) centres each gene's effects on the midpoint of their range across levels (for
 # two groups -beta/2 and +beta/2; for a gene DE in one of three groups -beta/2, +beta/2, -beta/2), so up- and
 # down-regulated genes have the same average abundance; "reference" puts each effect

@@ -17,7 +17,7 @@ simPairCounts(abundance, params = simParams(),
 \arguments{
 \item{abundance}{a \code{\link{simAbundance}} object, or a numeric matrix (genes x samples) whose columns sum to 1; passed to \code{\link{simCounts}}.}
 \item{params}{a \code{\link{simParams}} object for the totals. Its dispersion level sets the biological coefficient of variation (BCV) of the totals, for example \code{simParams(mean = log(0.6^2))} for a BCV of 0.6.}
-\item{ratio}{the differential ratio: \code{list(prop, lfc, dist)}, drawn as \code{de} in \code{\link{simAbundance}}, whose values may be given per group after the first, named by level or in level order (as \code{de} in \code{\link{simAbundance}}), or a \code{G x nlevels(group)} matrix of log2-ratio effects \eqn{\beta}.}
+\item{ratio}{the differential ratio: \code{list(prop, lfc, dist)}, drawn as \code{de} in \code{\link{simAbundance}}, whose \code{prop} and \code{lfc} may be given per group after the first (\code{dist} is one family for every group), named by level or in level order (as \code{de} in \code{\link{simAbundance}}), or a \code{G x nlevels(group)} matrix of log2-ratio effects \eqn{\beta}.}
 \item{sigma}{standard deviation of the sample-to-sample variation of the log2 ratio within a group, \eqn{\ge 0}; one value, or one per group (named by level or in level order).}
 \item{tau}{spread of the gene-wise variation of \code{sigma} on the log scale; with \code{tau > 0}, \code{sigma} is the median of the gene-wise values.}
 \item{library.size}{library sizes, passed to \code{\link{simCounts}}.}

@@ -11,6 +11,9 @@ stopifnot(is.null(s$lfc), is.null(s$samples$group), is.null(s$size), is.null(s$d
 ab <- simAbundance(rep(c("A", "B"), each = 2), ngenes = 100, batch = rep(c("b1", "b2"), 2))
 stopifnot(identical(simCounts(ab)$blfc, ab$blfc))
 expectError(simCounts(a$abundance * 2), "sum to 1")
+## a count past the R integer range is an error, not NA
+set.seed(3)
+expectError(simCounts(simAbundance(c("A", "B"), ngenes = 2), library.size = 1e10), "largest R integer")
 expectError(simCounts(matrix(-1, 2, 2)), "non-negative")
 expectError(simCounts(a, params = list(mean = 1)), "simParams")
 

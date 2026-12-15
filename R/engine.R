@@ -100,5 +100,7 @@
     rate[, on] <- t(t(amp) / tot * colSums(mu[, on, drop = FALSE]))
   }
   y <- stats::rpois(length(rate), rate)
+  if (any(y > .Machine$integer.max))
+    stop("a simulated count exceeds the largest R integer (", .Machine$integer.max, "); use a smaller library.size")
   list(counts = matrix(as.integer(y), G, n), delta = delta, phi = phi)
 }

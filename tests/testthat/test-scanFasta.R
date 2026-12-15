@@ -89,3 +89,14 @@ test_that("RNA letters, IUPAC codes and gaps are cleaned when the FASTA file is 
   expect_true(all(grepl("^[ACGTN]+$", c(r1$seq, r2$seq))))
   expect_true(all((r1$seq == f1 & r2$seq == revcomp(f2)) | (r1$seq == revcomp(f1) & r2$seq == f2)))
 })
+
+test_that("names are cut at tabs and lose trailing white space; header lengths count bases", {
+  d <- tmpdir()
+  s <- randomSeqs(c(500, 600, 700), seed=12)
+  fa <- writeFasta(s, file.path(d, "t.fa"), headers=c("a\tdescription one", "b  ", "c|x\t"))
+  expect_identical(scanFasta(fa, simplify.transcript.names=TRUE)$TranscriptID, c("a", "b", "c"))
+  expect_identical(scanFasta(fa)$TranscriptID, c("a\tdescription one", "b", "c|x"))
+  # the header reader (background files) counts the bases the sequence reader keeps
+  g <- writeFasta(c(x=paste0(substr(s[1], 1, 100), "--..**", substr(s[1], 101, 200))), file.path(d, "g.fa"))
+  expect_identical(.Call(SIRAT:::C_fastaHeaders, g)$length, scanFasta(g)$Length)
+})

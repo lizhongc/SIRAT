@@ -90,6 +90,10 @@
   repeat {
     a <- readLines(c1, 4L * chunk)
     b <- readLines(c2, 4L * chunk)
+    # empty lines at the end of a file (for example a trailing blank line) are not reads
+    a <- a[seq_len(max(c(0L, which(nzchar(a)))))]
+    b <- b[seq_len(max(c(0L, which(nzchar(b)))))]
+    if(length(a) %% 4L || length(b) %% 4L) stop("fastq1 and fastq2 must have four lines per read.")
     if(length(a) != length(b)) stop("fastq1 and fastq2 have different numbers of reads.")
     if(!length(a)) break
     k <- seq(4L, length(a), 4L)
@@ -126,7 +130,7 @@ estimateQualityProfile <- function(fastq1, fastq2, n=1e6, name="custom", adapter
 {
   fastq1 <- .checkFile(fastq1, "fastq1")
   fastq2 <- .checkFile(fastq2, "fastq2")
-  if(!is.numeric(n) || length(n) != 1L || !is.finite(n) || n < 100) stop("n must be at least 100.")
+  if(!is.numeric(n) || length(n) != 1L || !is.finite(n) || n < 100 || n != round(n)) stop("n must be a whole number of at least 100.")
   if(n > .Machine$integer.max) stop("n must be at most ", .Machine$integer.max, ".")
   if(!is.null(adapter)) .readThrough(adapter)
   q <- .sampleFastqQualities(fastq1, fastq2, as.integer(n))
@@ -183,6 +187,13 @@ print.qualityProfile <- function(x, ...)
     identical(dim(x$error1), c(nT, K)) && identical(dim(x$error2), c(nT, K)) &&
     identical(dim(x$subst1), c(4L, 4L)) && identical(dim(x$subst2), c(4L, 4L))
   if(!isTRUE(ok)) stop("quality.profile is not a valid quality profile.")
+  # the C sampler draws from cumulative sums, so every distribution must be finite, non-negative and sum to 1
+  prob <- function(a, margin) is.numeric(a) && all(is.finite(a)) && all(a >= 0) && all(abs((if(is.null(margin)) sum(a) else apply(a, margin, sum)) - 1) < 1e-6)
+  bad <- !c(classprob=prob(x$classprob, NULL), init1=prob(x$init1, 1), init2=prob(x$init2, 1), trans1=prob(x$trans1, c(1, 3, 4)), trans2=prob(x$trans2, c(1, 3, 4)), subst1=prob(x$subst1, 1), subst2=prob(x$subst2, 1))
+  if(any(bad)) stop("quality.profile has probabilities that are missing, negative or do not sum to 1: ", paste(names(bad)[bad], collapse=", "), ".")
+  rate <- function(a) is.numeric(a) && all(is.finite(a)) && all(a >= 0 & a <= 1)
+  if(!rate(x$error1) || !rate(x$error2)) stop("quality.profile has error rates that are missing or outside 0 to 1.")
+  if(!is.numeric(x$quality) || any(!is.finite(x$quality)) || any(x$quality != round(x$quality)) || any(x$quality < 0 | x$quality > 93)) stop("quality.profile has quality values that are not whole numbers from 0 to 93.")
   if(is.null(x$adapter)) stop("quality.profile has no adapter; set it, for example p$adapter <- \"nextera\".")
   .readThrough(x$adapter)
   x

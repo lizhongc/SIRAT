@@ -111,6 +111,7 @@ err.many <- tryCatch(makeDesign(blc, c("A", "B"), list(DTU = list(prop = 0.8), D
 stopifnot(grepl("level 'B': 8 'DTEDTU' genes are needed but only 3", err.many))
 for (bad in list(list(DTE = list(prop = 2)), list(DTE = list(prop = 0.1, lfc = -1)),
                  list(DTE = list(prop = 0.1, dist = "x")), list(NOPE = list(prop = 0.1)),
+                 list(DTE = list(prop = 0.1, dist = c("null", "uniform", "normal"))),
                  list(list(prop = 0.1))))
   stopifnot(inherits(tryCatch(makeDesign(blc, c("A", "B"), bad), error = function(e) e), "error"))
 cat("OK\n")
@@ -375,6 +376,9 @@ stopifnot(identical(simTPM(blc, g4, de = list(), library.size = (1:4) * 1e6)$lib
 err.ls <- tryCatch(simTPM(blc, g4, de = list(), library.size = c(1, 2)),
                    error = function(e) conditionMessage(e))
 stopifnot(grepl("one per sample", err.ls))
+# a library size that rounds to 0 read pairs is refused here, not part-way through simFASTQ()
+err.r0 <- tryCatch(simTPM(blc, g4, de = list(), library.size = 0.4), error = function(e) conditionMessage(e))
+stopifnot(grepl("round to a whole number", err.r0))
 cat("OK\n")
 
 section("DE genes are chosen among expressed genes")
@@ -393,8 +397,8 @@ stopifnot(grepl("1 'DTEDTU' genes are needed but only 0", err.n))
 cat("OK\n")
 
 # --- abundance models: Poisson compounds and empirical Bayes draws ----------
-# The model fits take minutes; run them with TXKIT_TEST_FITS=true.
-fit.tests <- identical(Sys.getenv("TXKIT_TEST_FITS"), "true")
+# The model fits take minutes; run them with SIRAT_TEST_FITS=true.
+fit.tests <- identical(Sys.getenv("SIRAT_TEST_FITS"), "true")
 if (fit.tests) {
 section("abundance models")
 th <- c(0.5, -4, log(2), 7, log(2))
@@ -420,7 +424,7 @@ for (m in c("LN2", "Zipf")) {                                # draws of log lamb
   stopifnot(abs(mean(yd > 2) - (1 - SIRAT:::.abCDF[[m]](2, fm$par))) < 0.01)
 }
 cat("OK\n")
-} else cat("\n(abundance model fits skipped; set TXKIT_TEST_FITS=true to run them)\n")
+} else cat("\n(abundance model fits skipped; set SIRAT_TEST_FITS=true to run them)\n")
 
 # --- makeBaseline: observed, sets, the two stages ----------------------
 section("makeBaseline: observed and protein_coding")
@@ -437,6 +441,11 @@ nm1 <- c("T1|G1|-|-|-|-|1|protein_coding|", "T2|G1|-|-|-|-|1|retained_intron|",
 el1 <- c(100, 200, 300, 100)
 write_quant(file.path(root1, "s1", "quant.sf"), nm1, c(30, 10, 60, 0), el1)
 b1 <- makeBaseline(root1, dist = "observed")   # set "all"
+# a quantification with a single gene is an error (at least 2 genes are needed)
+root0 <- tempfile("salmon0-")
+write_quant(file.path(root0, "s1", "quant.sf"), nm1[1:2], c(30, 10), el1[1:2])
+err0 <- tryCatch(makeBaseline(root0, dist = "observed"), error = function(e) conditionMessage(e))
+stopifnot(is.character(err0), grepl("at least 2 genes", err0))
 stopifnot(identical(names(b1), c("TranscriptID", "GeneID", "Baseline", "EffectiveLength")),
           identical(b1$TranscriptID, paste0("T", 1:4)),
           identical(b1$GeneID, c("G1", "G1", "G2", "G3")),
@@ -532,7 +541,7 @@ options(old.opt)
 stopifnot(grepl("md5 mismatch", err.md5), !file.exists(file.path(fcache, "GSE227748-Basal-gencodeM39.rds")))
 cat("OK\n")
 
-section("makeBaseline: GT (and EB, LN2, Zipf with TXKIT_TEST_FITS=true)")
+section("makeBaseline: GT (and EB, LN2, Zipf with SIRAT_TEST_FITS=true)")
 set.seed(101)
 ng <- 300
 gidS <- rep(sprintf("G%03d", seq_len(ng)), each = 2)
@@ -584,7 +593,7 @@ gtf_row <- function(feature, attrs)
 # check the cache first, so seed a synthetic GTF into a cache dir under the name a
 # (fake) release resolves to -> the functions find it offline, no network.
 seed_cache <- function(lines, assembly = "mm39", release = "TEST") {
-  cache <- tempfile("txkit-cache-"); dir.create(cache)
+  cache <- tempfile("sirat-cache-"); dir.create(cache)
   gz <- file.path(cache, basename(SIRAT:::.gencodeURL(assembly, release)))
   con <- gzfile(gz, "w"); writeLines(lines, con); close(con)
   cache
@@ -765,7 +774,7 @@ cat("OK\n")
   keep <- ctg$TranscriptID %in% ids[seq_len(50)]          # 5 FASTA transcripts not simulated
   blf <- data.frame(TranscriptID = ctg$TranscriptID[keep], GeneID = ctg$GeneID[keep],
                     Baseline = runif(sum(keep)), EffectiveLength = 400)
-  dest <- tempfile("txkit-smoke-")
+  dest <- tempfile("sirat-smoke-")
   set.seed(7)
   tp <- simTPM(blf, group = rep(c("A", "B"), each = 2), de = de1, library.size = 2000)
   files <- simFASTQ(tp, transcript.file = fa, output.dir = dest)
@@ -803,7 +812,7 @@ cat("OK\n")
   # library.size per sample comes from simTPM
   tpl <- simTPM(blf, group = c("A", "B"), de = list(),
                 library.size = c(1000, 3000))
-  dl <- tempfile("txkit-ls-")
+  dl <- tempfile("sirat-ls-")
   cl <- read.delim(simFASTQ(tpl, transcript.file = fa, output.dir = dl)["counts"])
   stopifnot(all(unname(colSums(cl[, -(1:3)])) == c(1000, 3000)))
   cat("OK\n")
@@ -812,9 +821,10 @@ cat("OK\n")
   stopifnot(identical(names(files), names(SIRAT:::.outputPaths(dest))))
   tg <- read.delim(files["targets"])
   stopifnot(identical(names(tg), c("sample", "R1", "R2", "adapter.dimers")),
-            identical(tg$sample, colnames(tp$tpm)), all(file.exists(tg$R1)),
-            all(dirname(c(tg$R1, tg$R2)) == normalizePath(dest)))   # reads sit in output.dir
-  dx <- tempfile("txkit-extra-")
+            identical(tg$sample, colnames(tp$tpm)), all(file.exists(file.path(dest, tg$R1))),
+            identical(tg$R1, paste0(tg$sample, "_R1.fastq.gz")),          # file names in output.dir
+            identical(tg$R2, paste0(tg$sample, "_R2.fastq.gz")))
+  dx <- tempfile("sirat-extra-")
   set.seed(3)
   fx <- simFASTQ(tp, transcript.file = fa, output.dir = dx,
                  degradation.rate = 0.05, duplication.rate = 0.3,
@@ -826,7 +836,7 @@ cat("OK\n")
             all(no[, count.cols] <= nm[, count.cols]))
   tgx <- read.delim(fx["targets"])
   stopifnot(all(c("I1", "adapter.dimers", "library.complexity") %in% names(tgx)),
-            all(file.exists(tgx$I1)), all(tgx$library.complexity > 0))
+            all(file.exists(file.path(dx, tgx$I1))), all(tgx$library.complexity > 0))
   cat("OK\n")
 
   section("simFASTQ passes a background file to simBulk and saves the background reads")
@@ -836,7 +846,7 @@ cat("OK\n")
                ">T2.1|G2.1|x|x|T2-201|g2|1500|protein_coding|", rand_seq(1500)), bfa)
   btp <- simTPM(data.frame(TranscriptID = c("T1.1", "T1.2", "T2.1"), GeneID = c("G1.1", "G1.1", "G2.1"),
                            Baseline = c(1, 2, 3)), group = c("A", "B"), de = list(), library.size = c(3000, 4000))
-  db <- tempfile("txkit-bg-")
+  db <- tempfile("sirat-bg-")
   set.seed(5)
   fb <- simFASTQ(btp, transcript.file = bfa, output.dir = db, background = bgf)
   stopifnot("background" %in% names(fb), file.exists(fb["background"]))
@@ -857,7 +867,7 @@ cat("OK\n")
                            Baseline = runif(nrow(ctg2))),
                 group = rep(c("A", "B"), each = 2), de = de1, library.size = 1500)
   run_counts <- function(nthreads) {
-    d <- tempfile("txkit-rep-")
+    d <- tempfile("sirat-rep-")
     set.seed(99)
     f <- simFASTQ(tp2, transcript.file = fa, output.dir = d,
                   nthreads = nthreads)
@@ -867,10 +877,10 @@ cat("OK\n")
   cat("OK\n")
 
   section("simFASTQ simulates again when a read file listed in targets is missing")
-  dm <- tempfile("txkit-missing-")
+  dm <- tempfile("sirat-missing-")
   set.seed(12)
   fm <- simFASTQ(tp2, transcript.file = fa, output.dir = dm)
-  r1m <- read.delim(fm["targets"])$R1[1]
+  r1m <- file.path(dm, read.delim(fm["targets"])$R1[1])
   stopifnot(file.remove(r1m))
   msg <- character(0)
   withCallingHandlers(simFASTQ(tp2, transcript.file = fa, output.dir = dm),
@@ -891,7 +901,7 @@ cat("OK\n")
                     Baseline = runif(sum(keep)), EffectiveLength = 400)
   msgs <- function(expr) { m <- character(0); v <- withCallingHandlers(expr, message = function(e) { m <<- c(m, conditionMessage(e)); invokeRestart("muffleMessage") }); list(value = v, msg = m) }
   # a quote in a group label (and so in the sample names) must not break the finished-run check
-  dq <- tempfile("txkit-quote-")
+  dq <- tempfile("sirat-quote-")
   set.seed(11)
   tq <- simTPM(blf, group = rep(c('A"x', "B"), each = 2), de = list(), library.size = 1000)
   f1 <- msgs(simFASTQ(tq, transcript.file = fa, output.dir = dq, optical.duplication.rate = 0.05))
@@ -907,9 +917,45 @@ cat("OK\n")
   # sample names that are not safe file names are refused before anything is written
   set.seed(13)
   ts <- simTPM(blf, group = rep(c("trt/1", "B"), each = 2), de = list(), library.size = 500)
-  ds <- tempfile("txkit-slash-")
+  ds <- tempfile("sirat-slash-")
   err <- tryCatch(simFASTQ(ts, transcript.file = fa, output.dir = ds), error = function(e) conditionMessage(e))
   stopifnot(grepl("sample names become file names", err), !dir.exists(ds))
+  cat("OK\n")
+
+  section("simFASTQ refuses the simBulk arguments it sets itself")
+  dc <- tempfile("sirat-dots-")
+  err <- tryCatch(simFASTQ(tq, transcript.file = fa, output.dir = dc, library.size = 10), error = function(e) conditionMessage(e))
+  stopifnot(grepl("sets library.size itself", err), !dir.exists(dc))
+  err <- tryCatch(simFASTQ(tq, transcript.file = fa, output.dir = dc, simplify.transcript.names = FALSE, expression.levels = 1), error = function(e) conditionMessage(e))
+  stopifnot(grepl("expression.levels", err), grepl("simplify.transcript.names", err), grepl("itself", err))
+  cat("OK\n")
+
+  section("a finished simFASTQ run is recognised after its folder is moved")
+  dmv <- file.path(tempfile("sirat-moved-"), "new")
+  dir.create(dirname(dmv))
+  stopifnot(file.rename(dq, dmv))
+  f4 <- msgs(simFASTQ(tq2, transcript.file = fa, output.dir = dmv))   # dq holds the run of tq2 (above)
+  stopifnot(any(grepl("already simulated", f4$msg)), !any(grepl("Simulating reads", f4$msg)),
+            all(dirname(f4$value) == normalizePath(dmv)))
+  cat("OK\n")
+
+  section("simFASTQ lists I1 only when the run writes it, and compares the run settings")
+  # an interrupted run with UMIs in I1, retried without UMIs: the old I1 files are not listed
+  di <- tempfile("sirat-i1-")
+  set.seed(14)
+  f5 <- msgs(simFASTQ(tq, transcript.file = fa, output.dir = di, umi.length = 8L))
+  stopifnot("I1" %in% names(read.delim(f5$value["targets"])))
+  file.remove(f5$value["targets"])
+  f6 <- msgs(simFASTQ(tq, transcript.file = fa, output.dir = di))
+  stopifnot(any(grepl("Simulating reads", f6$msg)), !"I1" %in% names(read.delim(f6$value["targets"])))
+  # the same simulation with other simBulk settings is simulated again
+  f7 <- msgs(simFASTQ(tq, transcript.file = fa, output.dir = di, optical.duplication.rate = 0.05))
+  stopifnot(any(grepl("another simulation", f7$msg)), any(grepl("Simulating reads", f7$msg)), "noptical" %in% names(f7$value))
+  # a finished run with adapter dimers is recognised (counts hold transcript reads only)
+  dd <- tempfile("sirat-dimer-")
+  f8 <- msgs(simFASTQ(tq, transcript.file = fa, output.dir = dd, adapter.dimer.rate = 0.05))
+  f9 <- msgs(simFASTQ(tq, transcript.file = fa, output.dir = dd, adapter.dimer.rate = 0.05))
+  stopifnot(any(grepl("already simulated", f9$msg)), !any(grepl("Simulating reads", f9$msg)), identical(f9$value, f8$value))
   cat("OK\n")
 }
 

@@ -57,6 +57,7 @@ before the first \code{"|"} in the \code{Name} column.}
 \item{cache}{Directory of the cached GTF and built-in quantifications.}
 }
 \value{
+At least 2 genes with reads are needed; otherwise the function stops.
 A data frame with one row per kept transcript and columns \code{TranscriptID},
 \code{GeneID}, \code{Baseline} (relative abundance on the TPM scale, summing to
 one) and \code{EffectiveLength} (mean over libraries), to pass to

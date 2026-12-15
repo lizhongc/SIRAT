@@ -82,6 +82,7 @@ static SEXP el(SEXP list, const char *name)
 typedef struct
 {
 	sirat_fasta fa;
+	sirat_fasta bg;         /* background records of simBulk while they are read, before moving to fa */
 	sirat_sampler sp;
 	sirat_qprofile qp;
 	const char **bcs;
@@ -106,6 +107,7 @@ static void held_free(void *data, Rboolean jump)
 	sirat_sampler_free(&h->sp);
 	sirat_atac_free(&h->atac);
 	sirat_fasta_free(&h->fa);
+	sirat_fasta_free(&h->bg);
 	R_Free(h->bcs);
 }
 
@@ -349,34 +351,34 @@ static void unpack_opts(SEXP args, sirat_read_opts *opt, sirat_mol_opts *mo)
 
 /*
  * bulk_background -- append the background records of bg (see C_simBulk) to the transcripts in fa.
+ * bgfa is the held table the background file is read into (freed by held_free on any error) and is
+ * empty again when the records have moved to fa.
  * Input: *ex, the expression levels of the fa->n transcripts. Output: *ex, *group and opt->unstranded
  * point to the weights, groups (0 for a transcript) and unstranded flags (intergenic records) of
  * all records, in memory that R releases at the end of the call; *share points to the group shares.
  * Raises an R error if the background file cannot be read or has changed.
  */
-static void bulk_background(sirat_fasta *fa, SEXP bg, const double **ex, const int **group, const double **share, sirat_read_opts *opt)
+static void bulk_background(sirat_fasta *fa, sirat_fasta *bgfa, SEXP bg, const double **ex, const int **group, const double **share, sirat_read_opts *opt)
 {
 	const char *bgfile = CHAR(STRING_ELT(el(bg, "file"), 0));
 	SEXP bgweight = el(bg, "weight");
 	SEXP bggroup = el(bg, "group");
 	SEXP bgshare = el(bg, "share");
 	char msg[SIRAT_MSG_LEN];
-	sirat_fasta bgfa;
 	int nt = fa->n;
 	double *ex2;
 	int *g2;
 	unsigned char *us;
 	int k;
-	if (sirat_fasta_read(bgfile, 1, &bgfa, msg))
+	if (sirat_fasta_read(bgfile, 1, bgfa, msg))
 	{
 		error("background file: %s", msg);
 	}
-	if (bgfa.n != LENGTH(bgweight))
+	if (bgfa->n != LENGTH(bgweight))
 	{
-		sirat_fasta_free(&bgfa);
 		error("the background file has changed since its headers were read");
 	}
-	sirat_fasta_append(fa, &bgfa);
+	sirat_fasta_append(fa, bgfa);
 	ex2 = (double *)R_alloc(fa->n, sizeof(double));
 	g2 = (int *)R_alloc(fa->n, sizeof(int));
 	us = (unsigned char *)R_alloc(fa->n, sizeof(unsigned char));
@@ -523,7 +525,7 @@ static SEXP simbulk_body(void *data)
 	ex = REAL(expr);
 	if (!isNull(bg))
 	{
-		bulk_background(fa, bg, &ex, &group, &share, &opt);
+		bulk_background(fa, &cl->h.bg, bg, &ex, &group, &share, &opt);
 	}
 	if (sirat_sampler_build(sp, fa->len, ex, fa->n, &fm, fa->seq, group, share, opt.nthreads, msg))
 	{

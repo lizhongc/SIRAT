@@ -15,7 +15,7 @@ simCounts(abundance, params = simParams(), library.size = 2e7, group = NULL,
 \arguments{
 \item{abundance}{a \code{\link{simAbundance}} object, or a numeric matrix (genes x samples) whose columns sum to 1.}
 \item{params}{a \code{\link{simParams}} object.}
-\item{library.size}{library sizes. One value is recycled and a vector of length n is used as given; any other length is an error. To draw sizes from a pool of real library sizes, pass \code{library.size = sample(pool, n, replace = TRUE)}.}
+\item{library.size}{library sizes. One value is recycled and a vector of length n is used as given; any other length is an error. To draw sizes from a pool of real library sizes, pass \code{library.size = sample(pool, n, replace = TRUE)}. A simulated count above the largest R integer (2147483647) is an error.}
 \item{group}{group labels, one per sample; needed only with a plain \code{abundance} matrix when \code{params$mean}, \code{params$duplication.rate} or \code{params$pcr.*} have one value per group. Taken from a \code{simAbundance} object otherwise.}
 \item{composition}{\code{"fixnull"} (default): library sizes are multiplied by the totals \eqn{S_i} of the \code{simAbundance} object, so that non-DE genes keep \eqn{\mu_{gi} = p_g N_i} exactly and the libraries of groups with DE are slightly larger, as in the published code of Law et al. (2014). \code{"rescale"}: every library has its expected size \code{library.size}, so the rescaling of the abundances makes DE genes shift every other gene by \eqn{-\log_2 S_i}, which normalization removes. A plain \code{abundance} matrix carries no \eqn{S_i}, so its library sizes are used as given; requesting \code{"fixnull"} explicitly for a plain matrix is an error.}
 }

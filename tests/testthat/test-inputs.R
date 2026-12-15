@@ -118,3 +118,12 @@ test_that("estimateQualityProfile uses every sampled read and checks its input",
   expect_error(suppressMessages(estimateQualityProfile(file.path(d, "b_1.fq"), file.path(d, "b_2.fq"), n=200)), "at least 2")
   expect_error(getQualityProfile("x"), "name must be one of")
 })
+
+test_that("a degradation that leaves no fragment is refused with a clear message", {
+  # before, the effective lengths underflowed to 0 and the error blamed short transcripts
+  d <- tmpdir()
+  fa <- writeFasta(randomSeqs(c(20000, 9000), seed=13), file.path(d, "t.fa"))
+  expect_error(simBulk(fa, c(1, 1), file.path(d, "x"), library.size=100, degradation.rate=100, fragment.length="long", fragment.length.min=7400L, fragment.length.max=15000L, fragment.length.mean=9500, fragment.length.sd=1500), "degradation.rate x fragment.length.min")
+  r <- simBulk(fa, c(1, 1), file.path(d, "y"), library.size=100, degradation.rate=100, fragment.length="long", fragment.length.min=6900L, fragment.length.max=15000L, fragment.length.mean=9500, fragment.length.sd=1500)
+  expect_true(all(r$EffectiveLength > 0))
+})

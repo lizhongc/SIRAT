@@ -112,7 +112,8 @@ caseNames <- function() ls(.cases)
       stop("de$", cs, "$prop must be a single number in [0, 1]")
     if (!is.numeric(sp$lfc) || length(sp$lfc) != 1L || !is.finite(sp$lfc) || sp$lfc <= 0)
       stop("de$", cs, "$lfc must be a single positive number")
-    sp$dist <- match.arg(sp$dist, c("null", "uniform", "normal"))
+    if (!is.character(sp$dist) || length(sp$dist) != 1L || !sp$dist %in% c("null", "uniform", "normal"))
+      stop("de$", cs, "$dist must be one of \"null\", \"uniform\" or \"normal\"")
     de[[cs]] <- sp
   }
   de

@@ -34,10 +34,12 @@ on it.}
 \item{...}{Further arguments passed to \code{\link[=simBulk]{simBulk()}}, e.g.
 \code{degradation.rate}, \code{gc.bias}, \code{duplication.rate},
 \code{optical.duplication.rate}, \code{strandedness}, \code{umi.length} or
-\code{background} (a background file from \code{\link[=backgroundSequences]{backgroundSequences()}}).}
+\code{background} (a background file from \code{\link[=backgroundSequences]{backgroundSequences()}}).
+\code{simFASTQ()} sets \code{expression.levels}, \code{output.prefix}, \code{library.size}
+and \code{simplify.transcript.names} itself; passing any of them is an error.}
 }
 \value{
-Invisibly, the named vector of output file paths (the seven files plus any extra
+Invisibly, the named vector of output file paths (the eight files plus any extra
 column files and \code{background}).
 }
 \description{
@@ -50,14 +52,17 @@ become file names, so they must not be empty, contain \code{/} or \code{\\}, or 
 \code{.} or \code{..}.
 }
 \details{
-Seven gzip TSV files are written to \code{output.dir}: \code{counts} (read pairs per
+Eight gzip TSV files are written to \code{output.dir}: \code{counts} (read pairs per
 transcript and library, from \code{simBulk()}), \code{tpm} (the TPM given to
 \code{simBulk()}), \code{lfc} (\code{x$lfcVsFirst}), \code{transcript.status}
 (\code{x$deVsFirst} as 0 / 1) and
 \code{gene.status} (one column per non-reference level; one row per gene for
-\code{gene.status}), \code{design} (\code{x$design}), and
+\code{gene.status}), \code{design} (\code{x$design}), \code{settings} (\code{setting}
+and \code{value}: the quality profile, the library sizes and every
+argument passed on to \code{simBulk()}, as R code, or as an MD5 checksum for long values such as a
+profile object), and
 \code{targets} (one row per sample: \code{sample}, \code{R1}, \code{R2}, \code{I1} when
-UMIs are in an index read, and \code{simBulk()}'s \code{adapter.dimers} and, when
+this run puts UMIs in an index read, as file names in \code{output.dir}, so that the folder can be moved, and \code{simBulk()}'s \code{adapter.dimers} and, when
 molecules are simulated, \code{library.complexity}).
 
 Every further per-transcript column that \code{simBulk()} returns, such as
@@ -67,9 +72,9 @@ molecules are simulated), is written as \code{<column>.tsv.gz} in lower case, la
 out like \code{counts}. With \code{background} (intronic, intergenic and rRNA reads),
 \code{background.tsv.gz} holds the background read pairs per record and library
 (\code{ID}, \code{source}, \code{Length}, one column per sample); \code{counts} keeps the
-transcript reads only. \code{targets} is written last. If the seven files already exist,
+transcript reads only. \code{targets} is written last. If the eight files already exist,
 every \code{R1} and \code{R2} file listed in \code{targets} exists, and the run was made
-from the same simulation (the same samples, library sizes and TPM), the function returns
+from the same simulation (the same samples and TPM) with the same settings, the function returns
 early with the same paths as the full run; otherwise the run is simulated again.
 }
 \examples{

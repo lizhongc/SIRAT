@@ -166,3 +166,30 @@ test_that("a profile from mates of different lengths keeps the shorter mate's qu
   sq <- readFastq(file.path(d, "x_R1.fastq.gz"))$qual
   expect_gt(mean(strsplit(paste(substring(sq, 31, 60), collapse=""), "")[[1]] == "I"), 0.95)
 })
+
+test_that("a quality profile with missing, negative or unnormalised values is refused", {
+  p0 <- getQualityProfile("novaseqx-150")
+  refused <- function(p, what) expect_error(SIRAT:::.getQualityProfile(p), what)
+  p <- p0; p$init1[] <- NA; refused(p, "init1")
+  p <- p0; p$classprob[] <- 0; refused(p, "classprob")
+  p <- p0; p$trans2[1, 1, 1, 1] <- -0.1; p$trans2[1, 2, 1, 1] <- p$trans2[1, 2, 1, 1] + 0.1; refused(p, "trans2")
+  p <- p0; p$subst1 <- 2 * p$subst1; refused(p, "subst1")
+  p <- p0; p$error1[] <- 5; refused(p, "error rates")
+  p <- p0; p$quality <- as.numeric(p$quality) + 0.7; refused(p, "quality values")
+  expect_s3_class(SIRAT:::.getQualityProfile(p0), "qualityProfile")
+})
+
+test_that("profile estimation ignores a trailing blank line and wants a whole number of reads", {
+  d <- tmpdir()
+  set.seed(6)
+  n <- 300
+  q <- vapply(seq_len(n), function(i) paste(sample(c("#", "9", "I"), 30, TRUE), collapse=""), "")
+  fq <- file.path(d, c("b_R1.fastq", "b_R2.fastq"))
+  writeLines(paste0("@r", seq_len(n), "\n", strrep("A", 30), "\n+\n", q), fq[1])
+  writeLines(c(paste0("@r", seq_len(n), "\n", strrep("A", 30), "\n+\n", q), ""), fq[2])
+  expect_message(prof <- estimateQualityProfile(fq[1], fq[2], n=200), "No adapter found")
+  expect_identical(prof$nreads, 200L)
+  expect_error(estimateQualityProfile(fq[1], fq[2], n=200.5), "whole number")
+  writeLines(c(paste0("@r", seq_len(n), "\n", strrep("A", 30), "\n+\n", q), "@extra"), fq[2])
+  expect_error(estimateQualityProfile(fq[1], fq[2], n=200), "four lines per read")
+})

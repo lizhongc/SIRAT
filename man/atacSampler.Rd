@@ -9,7 +9,7 @@ atacSampler(genome.file, regions, baseline = NULL, fragment.classes = "gm12878",
             tn5.bias = NULL, window.width = 500L, n.proposals = 1000L, nthreads = 1L)
 }
 \arguments{
-  \item{genome.file}{character string giving the name of a FASTA or gzipped FASTA file of the genome, with one or more chromosomes; record names are cut at the first space or \code{|}. A single chromosome, with or without chrM, is enough. Lower-case bases are read as upper case; bases other than A, C, G and T are treated as N.}
+  \item{genome.file}{character string giving the name of a FASTA or gzipped FASTA file of the genome, with one or more chromosomes; record names are cut at the first space, tab or \code{|}. A single chromosome, with or without chrM, is enough. Lower-case bases are read as upper case; bases other than A, C, G and T are treated as N.}
   \item{regions}{data frame with columns \code{chr} (chromosome names of \code{genome.file}) and \code{summit} (1-based summit positions), and optionally \code{id} (unique region names without spaces, \code{:} or \code{;}; default \code{region1}, \code{region2}, ...). The windows \code{summit - window.width/2 + 1} to \code{summit + window.width/2} must not overlap and must lie on their chromosome; regions on chrM are not allowed.}
   \item{baseline}{\code{NULL}, or one value \eqn{\ge 0} per region: the baseline accessibility \eqn{a_i}, from which the log-intensity \eqn{A_i = \log_2(10^6 a_i / \sum a)} of the intensity trend of \code{\link{simATAC}} is computed. Needed only for \code{intensity.trend}.}
   \item{fragment.classes}{the preset of fragment lengths and midpoint offsets; only \code{"gm12878"} (see Details).}

@@ -42,6 +42,11 @@ m[1:10, 2] <- 1.5
 set.seed(6)
 pm <- simPairCounts(a3$abundance, ratio = m, group = g3, library.size = 1e6)
 stopifnot(sum(pm$ratioDEVsFirst[, "B"]) == 10, sum(pm$ratioDEVsFirst[, "C"]) == 0, is.null(pm$counts$deVsFirst))
+## a very large log ratio gives pi = 1, not a missing split
+m[1, 2] <- 2000
+set.seed(7)
+pb <- simPairCounts(a3$abundance, ratio = m, group = g3, library.size = 1e6)
+stopifnot(!anyNA(pb$A1), !anyNA(pb$pi), all(pb$pi[1, g3 == "B"] == 1), all(pb$A1[1, g3 == "B"] == pb$total[1, g3 == "B"]))
 expectError(simPairCounts(a3$abundance), "group is needed")
 expectError(simPairCounts(a3, sigma = -1), "sigma must be non-negative")
 expectError(simPairCounts(a3, sigma = c(0.1, 0.2)), "one per group")

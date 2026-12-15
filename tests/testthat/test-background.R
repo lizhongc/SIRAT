@@ -104,3 +104,18 @@ test_that("the background file is checked", {
   expect_error(simBulk(b$fa, c(1, 1), file.path(d, "x"), background=bad(c(">#shares intronic=0.1 intergenic=0 rRNA=0", ">exon.X1", strrep("ACGT", 100)))), "intronic, intergenic or rRNA")
   expect_error(simBulk(b$fa, c(1, 1), file.path(d, "x"), background=bad(c(">#shares intronic=0.1 intergenic=0 rRNA=0", ">intronic.G9 g9 chr1:1-400:+ T9.1", strrep("ACGT", 100)))), "no transcript")
 })
+
+test_that("a '>#' header is an ordinary record, so intronic weights follow the right transcripts", {
+  # before, scanFasta and simBulk skipped a '>#' record, while the intronic weights were matched against
+  # all headers, so every transcript after it took the expression of its neighbour
+  d <- tmpdir()
+  b <- bgSetup(d)
+  s <- randomSeqs(c(800, 1500, 2500), seed=3)
+  fa <- writeFasta(s, file.path(d, "tx2.fa"), headers=c("#x.1|G0|x|x|X-201|g0|800|pc|", "T1.1|G1|x|x|T1-201|g1|1500|pc|", "T2.1|G2|x|x|T2-201|g2|2500|pc|"))
+  expect_identical(scanFasta(fa, simplify.transcript.names=TRUE)$TranscriptID, c("#x.1", "T1.1", "T2.1"))
+  w <- SIRAT:::.readBackground(b$bg, fa, c(5, 1, 9))
+  expect_identical(w$weight, c(1, 9, 1, 1))
+  set.seed(3)
+  r <- simBulk(fa, c(5, 1, 9), file.path(d, "x"), library.size=2000, simplify.transcript.names=TRUE, background=b$bg)
+  expect_identical(r$TranscriptID, c("#x.1", "T1.1", "T2.1"))
+})
