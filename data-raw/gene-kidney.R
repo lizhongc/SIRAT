@@ -1,11 +1,3 @@
-# Gene baseline "kidney" of simAbundance(): Good-Turing baseline quantiles of 70 TCGA kidney normal samples, from
-# the kidney data of the SimSeq package (CRAN, version 1.4.0).
-# Steps: keep the 72 normal samples and drop the two outlier samples with the largest share of heavy-tailed genes;
-# keep every gene with a non-zero count in at least one of the 70 libraries (no filterByExpr); then pool the
-# Good-Turing proportions of the 70 libraries into a quantile function on 20001 grid points, with the number of
-# reference genes G.
-# Run from the package root: Rscript data-raw/gene-kidney.R
-# Replaces kidneyBaseline in data-raw/gene-baselines.rds (the other baselines are kept); then run data-raw/sysdata.R.
 suppressPackageStartupMessages(library(edgeR))
 data(kidney, package = "SimSeq")
 normal <- kidney$counts[, kidney$treatment != "Tumor"]

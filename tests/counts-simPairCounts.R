@@ -1,5 +1,4 @@
 source("preamble.R")
-## structure; totals identical to simCounts() with the same seed
 a <- simAbundance(factor(rep(c("A", "B"), each = 4)), ngenes = 2000, de = list(prop = 0))
 set.seed(1)
 p <- simPairCounts(a, library.size = 1e6)
@@ -10,21 +9,18 @@ stopifnot(all(p$A1 + p$A2 == p$total), all(p$A1 >= 0), all(p$A2 >= 0), all(p$A1[
 stopifnot(identical(p$total, s$counts), identical(p$counts$counts, s$counts), identical(dimnames(p$A1), dimnames(s$counts)), identical(p$group, a$group))
 stopifnot(identical(colnames(p$ratioVsFirst), "B"), identical(p$ratioDEVsFirst, p$ratioVsFirst != 0), sum(p$ratioDEVsFirst) == 200)
 stopifnot(all(abs(p$ratioVsFirst[p$ratioDEVsFirst]) == 1), all(p$ratio[, "A"] == 0))
-## eta = beta + e, pi = expit2(eta); sigma = 0 without DE gives Binomial(T, 1/2)
 stopifnot(near(p$pi, 2^p$eta / (1 + 2^p$eta), 1e-12), near(p$sigma, matrix(0.3, 2000, 8), 1e-12))
 set.seed(2)
 p0 <- simPairCounts(a, ratio = list(prop = 0), sigma = 0, library.size = 2e7)
 k <- p0$total > 50
 z <- (p0$A1[k] - p0$total[k] / 2) / sqrt(p0$total[k] / 4)
 stopifnot(all(p0$pi == 0.5), all(p0$ratioVsFirst == 0), abs(mean(z)) < 0.05, abs(var(z) - 1) < 0.05)
-## sigma > 0: sd of eta is sigma; overdispersion T m (1 - m) {1 + (T - 1) rho}
 set.seed(3)
 rho <- (integrate(function(x) (2^x / (1 + 2^x))^2 * dnorm(x, 0, 0.6), -Inf, Inf)$value - 0.25) / 0.25
 p2 <- simPairCounts(simAbundance(factor(rep("A", 2)), ngenes = 20000, de = list(prop = 0)), ratio = list(prop = 0), sigma = 0.6, library.size = 2e7)
 k <- p2$total >= 100 & p2$total <= 300
 zz <- (p2$A1[k] - p2$total[k] / 2) / sqrt(p2$total[k] / 4 * (1 + (p2$total[k] - 1) * rho))
 stopifnot(near(sd(p2$eta), 0.6, 0.01), abs(var(zz) - 1) < 0.05)
-## three groups: per-group ratio and sigma (named or in level order); gene-wise sigma (tau)
 g3 <- factor(rep(c("A", "B", "C"), each = 3))
 a3 <- simAbundance(g3, ngenes = 1000, de = list(prop = 0))
 set.seed(4)
@@ -36,13 +32,11 @@ stopifnot(identical(simPairCounts(a3, ratio = list(prop = c(0.1, 0.2), lfc = c(1
 set.seed(5)
 pt <- simPairCounts(a3, ratio = list(prop = 0), sigma = 0.3, tau = 0.5, library.size = 1e6)
 stopifnot(near(median(pt$sigma[, 1]), 0.3, 0.05), near(sd(log(pt$sigma[, 1])), 0.5, 0.05), near(pt$sigma[, 1], pt$sigma[, 9], 1e-12))
-## ratio as a matrix, with a plain abundance matrix and group
 m <- matrix(0, 1000, 3)
 m[1:10, 2] <- 1.5
 set.seed(6)
 pm <- simPairCounts(a3$abundance, ratio = m, group = g3, library.size = 1e6)
 stopifnot(sum(pm$ratioDEVsFirst[, "B"]) == 10, sum(pm$ratioDEVsFirst[, "C"]) == 0, is.null(pm$counts$deVsFirst))
-## a very large log ratio gives pi = 1, not a missing split
 m[1, 2] <- 2000
 set.seed(7)
 pb <- simPairCounts(a3$abundance, ratio = m, group = g3, library.size = 1e6)

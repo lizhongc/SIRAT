@@ -1,7 +1,3 @@
-/*
- * init.c -- registration of the SIRAT native routines.
- */
-
 #include <R.h>
 #include <Rinternals.h>
 #include <R_ext/Rdynload.h>

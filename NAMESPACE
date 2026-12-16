@@ -1,14 +1,8 @@
-# Hand-maintained NAMESPACE (this package does not use roxygen2).
-
 useDynLib(SIRAT, .registration = TRUE)
 
-# Expected abundance and known effects
 export(simAbundance, makeBaseline, makeDesign, registerCase, caseNames)
-# Biological variation
 export(simParams)
-# Counts
 export(simCounts, simFrac, simPairCounts)
-# Reads (FASTQ)
 export(simTPM, simFASTQ, simBulk, simCells, moleculesFromCounts, loadDroplets, simATAC, atacSampler)
 export(scanFasta, estimateQualityProfile, getQualityProfile, backgroundSequences)
 

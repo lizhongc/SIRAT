@@ -4,7 +4,6 @@ stopifnot(inherits(v, "simParams"), identical(c(v$dist, v$trend), c("invchisq", 
 stopifnot(near(c(v$mean, v$var, v$k, v$pcr.cycles, v$pcr.efficiency), c(log(0.04), trigamma(5), 1, 12, 0.8), 1e-12), is.null(v$duplication.rate), is.null(v$noisy), is.null(v$skewness))
 w <- simParams("lognormal", "inv-sq", mean = -2, var = 0.5, duplication.rate = 0.3, pcr.cycles = 8, pcr.efficiency = 0.9)
 stopifnot(identical(c(w$dist, w$trend), c("lognormal", "inv-sq")), near(c(w$mean, w$var, w$duplication.rate, w$pcr.cycles, w$pcr.efficiency), c(-2, 0.5, 0.3, 8, 0.9), 1e-12))
-# per-group values keep their names
 stopifnot(identical(simParams(mean = c(A = -3, B = -2))$mean, c(A = -3, B = -2)))
 stopifnot(identical(simParams(duplication.rate = c(A = NA, B = 0.3), pcr.cycles = c(A = 0, B = 12))$duplication.rate, c(A = NA, B = 0.3)))
 
@@ -26,7 +25,6 @@ expectError(simParams(duplication.rate = 1), "duplication.rate")
 expectError(simParams(duplication.rate = "0.3"), "duplication.rate")
 expectError(simParams(unit = "exon"), "arg")
 stopifnot(identical(simParams()$unit, "transcript"), identical(simParams(unit = "gene")$unit, "gene"))
-# an edited simParams object is checked again when it is used
 a <- simAbundance(rep("A", 2), ngenes = 20)
 edit <- function(field, value) { p <- simParams(); p[field] <- list(value); p }
 expectError(simCounts(a, params = edit("dist", "gamma")), "dist must be")
