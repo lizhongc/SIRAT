@@ -19,7 +19,7 @@ simFASTQ(
 simulated transcript; the reads are drawn from its sequences.}
 
 \item{output.dir}{Output directory for the FASTQ files and the metadata TSVs (created if
-needed). Use a new directory for every run.}
+needed). A folder holds a complete run exactly when it has \code{targets.tsv.gz}.}
 
 \item{quality.profile}{Quality profile passed to \code{\link[=simBulk]{simBulk()}}: a
 built-in name (\code{"novaseqx-150"}, \code{"novaseqx-150-nextera"}, \code{"novaseqx-100"},
@@ -72,12 +72,29 @@ molecules are simulated), is written as \code{<column>.tsv.gz} in lower case, la
 out like \code{counts}. With \code{background} (intronic, intergenic and rRNA reads),
 \code{background.tsv.gz} holds the background read pairs per record and library
 (\code{ID}, \code{source}, \code{Length}, one column per sample); \code{counts} keeps the
-transcript reads only. \code{targets} is written last. If the eight files already exist,
-every \code{R1} and \code{R2} file listed in \code{targets} exists, and the run was made
-from the same simulation (the same samples and TPM) with the same settings, the function returns
-early with the same paths as the full run; otherwise the run is simulated again.
+transcript reads only. Every call simulates the reads again. The run is written to a hidden
+staging folder in \code{output.dir} and moved in only when it is complete, so a run that fails or
+is interrupted leaves \code{output.dir} as it was. Moving it in replaces the earlier run: its
+\code{targets.tsv.gz} goes first, then SIRAT's own files of that run that the new run does not
+write (the FASTQ files listed in its \code{targets}, such as \code{I1} files, and the optional
+tables above), and \code{targets.tsv.gz} comes last. Other files in \code{output.dir} are left
+alone.
 }
 \examples{
+# six transcripts of three genes, written as a FASTA file
+set.seed(1)
+fa <- file.path(tempdir(), "toy-tx.fa")
+ids <- paste0("t", 1:6)
+genes <- paste0("g", rep(1:3, each = 2))
+sq <- vapply(1:6, function(i) paste(sample(c("A", "C", "G", "T"), 800, TRUE), collapse = ""), "")
+writeLines(paste0(">", ids, "|", genes, "\n", sq), fa)
+b <- data.frame(TranscriptID = ids, GeneID = genes, Baseline = rexp(6))
+tp <- simTPM(b, group = c("A", "A", "B", "B"), de = list(DTE = list(prop = 0.5)),
+             library.size = 2000)
+files <- simFASTQ(tp, transcript.file = fa, output.dir = file.path(tempdir(), "sim"))
+head(read.delim(files["counts"]))
+
+# with the baseline of salmon quantifications and a GENCODE transcript FASTA
 \dontrun{
 b <- makeBaseline("salmon", dist = "EB")
 tp <- simTPM(b, group = rep(c("A", "B"), each = 3), library.size = 3e7)

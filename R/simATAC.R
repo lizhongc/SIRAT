@@ -34,20 +34,12 @@ atacSampler <- function(genome.file, regions, baseline=NULL, fragment.classes="g
 	chrnames <- unique(chr)
 	b <- .Call(C_atacBuild, c(.atacPresetArgs(pre, tn5.bias), list(file=genome.file, chrnames=chrnames, chrid=match(chr, chrnames) - 1L, summit=summit, W=window.width, n=n.proposals, seed=seed, nthreads=nthreads)))
 
-	L <- seq(pre$length.range[1], pre$length.range[2])
-	e <- L - 10
-	G <- vapply(L, function(l) sum(pmax(as.double(b$bgint) - l + 1, 0)), 0)
-	ok <- G > 0
-	psi <- pre$background.length[L]
-	Q2 <- sum(psi[ok] * pmax(window.width - e[ok], 0) / G[ok])
-	Q1 <- sum(psi[ok] * 2 * pmin(e[ok], window.width) / G[ok])
-
 	A <- NULL
 	if(!is.null(baseline)){
 		A <- log2(1e6 * baseline / sum(baseline))
 		A[baseline == 0] <- min(A[baseline > 0])
 	}
-	structure(list(genome.file=genome.file, regions=data.frame(id=id, chr=chr, summit=summit, stringsAsFactors=FALSE), window.width=window.width, n.proposals=n.proposals, fragment.classes=fragment.classes, tn5=tn5.bias, omega=b$omega, ml=b$ml, mr=b$mr, hasn=b$hasn, A=A, Q1=Q1, Q2=Q2, rho=K * (Q1 + 2 * Q2) / 2, records=data.frame(name=b$name, length=b$length, stringsAsFactors=FALSE), chrM.length=b$chrm), class="atacSampler")
+	structure(list(genome.file=genome.file, regions=data.frame(id=id, chr=chr, summit=summit, stringsAsFactors=FALSE), window.width=window.width, n.proposals=n.proposals, fragment.classes=fragment.classes, tn5=tn5.bias, omega=b$omega, ml=b$ml, mr=b$mr, hasn=b$hasn, A=A, bg=b$bg, rho=.atacRho(b$bg, rep(1, 21)), records=data.frame(name=b$name, length=b$length, stringsAsFactors=FALSE), chrM.length=b$chrm), class="atacSampler")
 }
 
 simATAC <- function(sampler, accessibility, output.prefix, library.size=1e5, frip=0.3, mito.fraction=0, gc.bias=NULL, intensity.trend=NULL, quality.profile="novaseqx-150-nextera", simulate.sequencing.error=TRUE, duplication.rate=NULL, pcr.cycles=12L, pcr.efficiency=0.8, pcr.efficiency.sd=0, pcr.error.rate=0, optical.duplication.rate=0, adapter.dimer.rate=0, read.names=c("simple", "illumina"), illumina.header=list(), truth.in.read.names=FALSE, read.order=c("chunk", "global"), molecule.table=FALSE, compress.level=1L, nthreads=1L)
@@ -88,12 +80,13 @@ simATAC <- function(sampler, accessibility, output.prefix, library.size=1e5, fri
 	pim <- ifelse(S > 0, .atacClassShares(pre) / S, 0)
 	pim <- pim / sum(pim)
 	alpha <- as.vector(am %*% pim)
-	P <- vapply(1:3, function(k) as.vector(matrix(G[, , k], K, 4) %*% pim), numeric(K)) / ifelse(alpha > 0, alpha, 1)
+	P <- matrix(vapply(1:3, function(k) as.vector(matrix(G[, , k], K, 4) %*% pim), numeric(K)), K, 3) / ifelse(alpha > 0, alpha, 1)
 	w <- astar * alpha
 
 	kbar <- sum(w * (P[, 2] + 2 * P[, 3])) / sum(w)
-	pisig <- (frip - sampler$rho) / (kbar / 2 - sampler$rho)
-	if(!(pisig > 0 && pisig <= 1)) stop("frip must be above ", signif(sampler$rho, 3), " (background alone) and at most ", signif(kbar / 2, 3), " (regions alone) for these regions and this sample.")
+	rho <- .atacRho(sampler$bg, gam)
+	pisig <- (frip - rho) / (kbar / 2 - rho)
+	if(!(pisig > 0 && pisig <= 1)) stop("frip must be above ", signif(rho, 3), " (background alone) and at most ", signif(kbar / 2, 3), " (regions alone) for these regions and this sample.")
 
 	qp <- .getQualityProfile(quality.profile)
 	if(!is.null(qp$protocol)) stop("quality.profile ", sQuote(qp$name), " is a droplet profile; use a bulk profile with the Nextera adapter.")
@@ -148,6 +141,12 @@ simATAC <- function(sampler, accessibility, output.prefix, library.size=1e5, fri
 	attr(res, "adapter.dimers") <- s$ndimer
 	attr(res, "pi.sig") <- pisig
 	res
+}
+
+.atacRho <- function(bg, gam)
+{
+	v <- as.vector(bg %*% gam)
+	if(sum(v) > 0) (v[2] + 2 * v[3]) / (2 * sum(v)) else 0
 }
 
 .atacPreset <- function(x, what)

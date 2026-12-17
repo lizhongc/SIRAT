@@ -82,14 +82,13 @@ simFASTQ <- function(x, transcript.file, output.dir, quality.profile = "novaseqx
 
 	dir.create(output.dir, showWarnings = FALSE, recursive = TRUE)
 	output.dir <- normalizePath(output.dir)
+	stage <- tempfile(".simFASTQ-", tmpdir = output.dir)
+	dir.create(stage)
+	on.exit(unlink(stage, recursive = TRUE), add = TRUE)
+	staged <- function(f) file.path(stage, basename(f))
 
 	out.files <- .outputPaths(output.dir)
 	settings <- .runSettings(x, quality.profile, list(...))
-	done <- .finishedRun(x, out.files, settings)
-	if (!is.null(done)) {
-		message("Reads already simulated!")
-		return(invisible(done))
-	}
 
 	contigs <- .readFasta(transcript.file)
 	k <- match(rownames(x$tpm), contigs$TranscriptID)
@@ -106,7 +105,7 @@ simFASTQ <- function(x, transcript.file, output.dir, quality.profile = "novaseqx
 
 	message("Simulating reads...")
 	samples <- colnames(tpm)
-	prefix <- file.path(output.dir, samples)
+	prefix <- file.path(stage, samples)
 	transcript.file <- normalizePath(transcript.file)
 	per.tx <- list()
 	bg <- NULL
@@ -140,47 +139,46 @@ simFASTQ <- function(x, transcript.file, output.dir, quality.profile = "novaseqx
 		st[match(d$GeneID, genes)] <- d$case
 		gene[[lev]] <- st
 	}
-	.writeTSV(cbind(info, per.tx$NReads), out.files["counts"])
-	.writeTSV(cbind(info, tpm), out.files["tpm"])
-	.writeTSV(cbind(info, inFasta(x$lfcVsFirst, NA)), out.files["lfc"])
-	.writeTSV(data.frame(TranscriptID = info$TranscriptID, inFasta(x$deVsFirst + 0L, NA), check.names = FALSE), out.files["transcript"])
-	.writeTSV(gene, out.files["gene"])
-	.writeTSV(x$design, out.files["design"])
-	.writeTSV(settings, out.files["settings"])
+	.writeTSV(cbind(info, per.tx$NReads), staged(out.files["counts"]))
+	.writeTSV(cbind(info, tpm), staged(out.files["tpm"]))
+	.writeTSV(cbind(info, inFasta(x$lfcVsFirst, NA)), staged(out.files["lfc"]))
+	.writeTSV(data.frame(TranscriptID = info$TranscriptID, inFasta(x$deVsFirst + 0L, NA), check.names = FALSE), staged(out.files["transcript"]))
+	.writeTSV(gene, staged(out.files["gene"]))
+	.writeTSV(x$design, staged(out.files["design"]))
+	.writeTSV(settings, staged(out.files["settings"]))
 	if (!is.null(bg)) {
 		out.files["background"] <- file.path(output.dir, "background.tsv.gz")
-		.writeTSV(bg, out.files["background"])
+		.writeTSV(bg, staged(out.files["background"]))
 	}
 	for (col in setdiff(names(per.tx), "NReads")) {
 		f <- file.path(output.dir, paste0(tolower(col), ".tsv.gz"))
-		.writeTSV(cbind(info, per.tx[[col]]), f)
+		.writeTSV(cbind(info, per.tx[[col]]), staged(f))
 		out.files[tolower(col)] <- f
 	}
-	.writeTSV(targets, out.files["targets"])
+	.writeTSV(targets, staged(out.files["targets"]))
+	.publishRun(stage, output.dir)
 	invisible(out.files)
 }
 
-.finishedRun <- function(x, out.files, settings) {
-	if (!all(file.exists(out.files))) return(NULL)
-	rd <- function(f) utils::read.delim(f, quote = "", comment.char = "", check.names = FALSE, stringsAsFactors = FALSE)
-	tg <- utils::read.delim(out.files["targets"], quote = "", comment.char = "", colClasses = "character")
-	sn <- colnames(x$tpm)
-	if (!all(file.exists(file.path(dirname(out.files[1]), c(tg$R1, tg$R2))))) return(NULL)
-	st <- utils::read.delim(out.files["settings"], quote = "", comment.char = "", colClasses = "character")
-	same <- identical(tg$sample, sn) && identical(st$setting, settings$setting) && identical(st$value, settings$value)
-	if (same) {
-		tp <- rd(out.files["tpm"])
-		m <- match(rownames(x$tpm), tp$TranscriptID)
-		same <- !anyNA(m) && all(sn %in% names(tp)) && isTRUE(all.equal(unname(as.matrix(tp[m, sn])), unname(x$tpm), check.attributes = FALSE))
+.publishRun <- function(stage, dest) {
+	new <- list.files(stage)
+	blocked <- new[dir.exists(file.path(dest, new))]
+	if (length(blocked))
+		stop("cannot replace '", file.path(dest, blocked[1L]), "': it is a directory")
+	old <- c("background.tsv.gz", "effectivelength.tsv.gz", "noptical.tsv.gz", "nmolecules.tsv.gz", "nobserved.tsv.gz")
+	tg <- file.path(dest, "targets.tsv.gz")
+	if (file.exists(tg)) {
+		t0 <- tryCatch(read.delim(tg, colClasses = "character"), error = function(e) NULL)
+		old <- c(old, unlist(t0[intersect(c("R1", "R2", "I1"), names(t0))], use.names = FALSE))
+		if (!file.remove(tg)) stop("cannot remove '", tg, "' of the earlier run")
 	}
-	if (!same) {
-		message("output.dir holds the reads of another simulation; simulating again.")
-		return(NULL)
-	}
-	extra <- c("background", "effectivelength", "noptical", "nmolecules", "nobserved")
-	ef <- file.path(dirname(out.files[1]), paste0(extra, ".tsv.gz"))
-	names(ef) <- extra
-	c(out.files, ef[file.exists(ef)])
+	old <- setdiff(basename(old[!is.na(old) & nzchar(old)]), new)
+	unlink(file.path(dest, old))
+	move <- c(setdiff(new, "targets.tsv.gz"), "targets.tsv.gz")
+	for (f in move)
+		if (!file.rename(file.path(stage, f), file.path(dest, f)))
+			stop("cannot move '", f, "' into '", dest, "'; the run in that folder is incomplete (no targets.tsv.gz)")
+	invisible(NULL)
 }
 
 .runSettings <- function(x, quality.profile, dots) {

@@ -11,7 +11,7 @@ Description: Simulates sequencing data from a known truth, either as count matri
     Galton-Watson process; fractional counts and paired counts (two classes of reads per gene,
     such as two alleles) are also simulated. Transcript-level designs with differential
     transcript expression and usage are simulated as transcripts per million, from a baseline
-    estimated from salmon quantifications (built-in ones are downloaded on first use). Reads are
+    estimated from 'salmon' quantifications (built-in ones are downloaded on first use). Reads are
     simulated as gzipped paired-end FASTQ files: bulk RNA-seq from a FASTA file of transcript
     sequences and expression levels, droplet single-cell libraries (10x Chromium 3' and
     Drop-seq) from molecule counts per cell with the loading of cells into droplets, and bulk

@@ -40,7 +40,11 @@ drawn independently, as \code{\link{simAbundance}} does, so a gene can
 be \code{DTE} in one group and unchanged in another. Within a level, the cases are
 filled in the order of \code{names(de)}: \code{round(prop * E)} genes, with \eqn{E}
 the number of genes eligible for the case, are drawn from the eligible genes not yet
-used in that level. Asking for more genes than are left is an error.
+used in that level. Asking for more genes than are left is an error. A usage case (\code{DTU},
+\code{DTUswap}) acts on the reference after the centring of the expression effects of the gene in
+the other levels (see \code{\link{simTPM}}); a row that would change nothing there (for example a
+\code{DTUswap} of two isoforms made equal) gets another gene, drawn from the eligible genes not
+yet used in that level. A design without such rows is unchanged by this step.
 }
 \details{
 With \eqn{B_t} the baseline of the transcripts of a gene and \eqn{l} the log2 effect,
@@ -65,6 +69,16 @@ both the gene total and the usage change. Eligible: at least two expressed isofo
 Further cases can be added with \code{\link[=registerCase]{registerCase()}}.
 }
 \examples{
+set.seed(1)
+b <- data.frame(TranscriptID = paste0("t", 1:300), GeneID = paste0("g", rep(1:100, each = 3)),
+                Baseline = rexp(300))
+d <- makeDesign(b, group = rep(c("A", "B", "C"), each = 3),
+            de = list(DTE = list(prop = 0.1, lfc = 1),
+                      DTU = list(prop = 0.1, lfc = 2, dist = "uniform"),
+                      DTEDTU = list(prop = 0.05, lfc = 1, dist = "normal")))
+table(d$level, d$case)
+
+# with the baseline of salmon quantifications
 \dontrun{
 b <- makeBaseline("salmon")
 d <- makeDesign(b, group = rep(c("A", "B", "C"), each = 3),

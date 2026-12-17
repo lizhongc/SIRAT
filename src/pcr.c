@@ -17,12 +17,29 @@ static char current_base(const sirat_pool *p, const char *umi, int ulen, const c
 	return b;
 }
 
+static int new_position(const sirat_mut *fresh, int k, int len, sirat_xo *g)
+{
+	for (;;)
+	{
+		int pos = (int)sirat_xo_below(g, (uint32_t)len);
+		int j = 0;
+		while (j < k && fresh[j].pos != pos)
+		{
+			j++;
+		}
+		if (j == k)
+		{
+			return pos;
+		}
+	}
+}
+
 static int add_mutant(sirat_pool *p, const char *umi, int ulen, const char *seq, int len, int parent, int nnew, sirat_xo *g)
 {
 	int pm0 = p->types[parent].mut0;
 	int pn = p->types[parent].nmut;
 	int k;
-	if ((long)p->nmut + pn + nnew > INT_MAX / 2)
+	if ((long long)p->nmut + pn + nnew > INT_MAX / 2)
 	{
 		return 1;
 	}
@@ -36,7 +53,7 @@ static int add_mutant(sirat_pool *p, const char *umi, int ulen, const char *seq,
 	}
 	for (k = 0; k < nnew; k++)
 	{
-		int pos = (int)sirat_xo_below(g, (uint32_t)len);
+		int pos = new_position(&p->muts[p->nmut + pn], k, len, g);
 		char cur = current_base(p, umi, ulen, seq, p->nmut, pn + k, pos);
 		int idx = sirat_base_index(cur);
 		char nb;
@@ -173,7 +190,7 @@ int sirat_pool_copy(sirat_pool *dst, const sirat_pool *src, int t)
 {
 	const sirat_type *ty = &src->types[t];
 	int k;
-	if ((long)dst->nmut + ty->nmut > INT_MAX / 2)
+	if ((long long)dst->nmut + ty->nmut > INT_MAX / 2)
 	{
 		return -1;
 	}

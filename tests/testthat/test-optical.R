@@ -72,3 +72,18 @@ test_that("optical.duplication.rate is checked", {
 	expect_error(simBulk(fa, c(1, 1, 1), x, optical.duplication.rate=0.8), "optical.duplication.rate")
 	expect_error(simBulk(fa, c(1, 1, 1), x, optical.duplication.rate=-0.1), "optical.duplication.rate")
 })
+
+test_that("an optical copy of an adapter dimer keeps the UMI of its source", {
+	d <- tmpdir()
+	fa <- writeFasta(randomSeqs(c(800, 800)), file.path(d, "toy.fa"))
+	for (loc in c("I1", "R1")) for (ord in c("chunk", "global")) {
+		p <- file.path(d, paste0(loc, ord))
+		set.seed(2)
+		simBulk(fa, c(1, 1), p, library.size=1000, read.order=ord, umi.length=10, umi.location=loc, simulate.sequencing.error=FALSE, truth.in.read.names=TRUE, read.names="illumina", optical.duplication.rate=0.4, adapter.dimer.rate=0.4)
+		h <- readLines(paste0(p, "_R1.fastq.gz"))[seq(1, 4000, 4)]
+		umi <- if (loc == "I1") readLines(paste0(p, "_I1.fastq.gz"))[seq(2, 4000, 4)] else substr(readLines(paste0(p, "_R1.fastq.gz"))[seq(2, 4000, 4)], 1, 10)
+		i <- which(grepl("tx=dimer", h) & grepl("opt=1", h))
+		expect_gt(length(i), 50L)
+		expect_identical(umi[i], umi[i - 1L])
+	}
+})

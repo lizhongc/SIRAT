@@ -48,7 +48,7 @@ test_that("tables and reads are reproducible and do not depend on the number of 
 	set.seed(3)
 	s1 <- atacSampler(g$fa, g$regions, tn5.bias="gm12878", nthreads=1)
 	set.seed(3)
-	s3 <- atacSampler(g$fa, g$regions, tn5.bias="gm12878", nthreads=3)
+	s3 <- atacSampler(g$fa, g$regions, tn5.bias="gm12878", nthreads=nthr(3))
 	expect_identical(s3, s1)
 	a <- seq_len(nrow(g$regions))
 	run <- function(name, nt) {
@@ -179,4 +179,41 @@ test_that("accepted class shares equal the preset even when acceptance favours a
 	n <- tabulate(cls, 4)
 	expect_gt(stats::chisq.test(n, p=pre)$p.value, 1e-3)
 	expect_lt(max(abs(n / sum(n) - pre)), 0.015)
+})
+
+test_that("simATAC works with a single region", {
+	d <- tmpdir()
+	g <- atacToy(d)
+	sp <- atacSampler(g$fa, g$regions[1, ], n.proposals=20)
+	set.seed(5)
+	r <- simATAC(sp, 1, file.path(d, "one"), library.size=500, frip=0.2)
+	expect_identical(nrow(r), 1L)
+	expect_identical(sum(r$NFragments) + attr(r, "background") + attr(r, "chrM"), 500L)
+})
+
+test_that("a chrM or background too short for the shortest fragment is an error, not an endless draw", {
+	d <- tmpdir()
+	set.seed(3)
+	rs <- function(n) paste(sample(c("A", "C", "G", "T"), n, replace=TRUE), collapse="")
+	fa <- writeFasta(c(chr1=rs(20000), chrM=rs(21)), file.path(d, "short.fa"))
+	sp <- atacSampler(fa, data.frame(chr="chr1", summit=10000), n.proposals=20)
+	expect_error(simATAC(sp, 1, file.path(d, "x"), library.size=100, mito.fraction=0.1), "no chrM \\(or MT\\) run of at least")
+	r <- simATAC(sp, 1, file.path(d, "y"), library.size=100)
+	expect_identical(attr(r, "chrM"), 0L)
+})
+
+test_that("FRiP meets its target when GC bias favours the regions over the background", {
+	d <- tmpdir()
+	fa <- writeFasta(c(chr1=strrep("G", 10000), chr2=strrep("A", 10000)), file.path(d, "ga.fa"))
+	set.seed(1)
+	sp <- atacSampler(fa, data.frame(chr="chr1", summit=c(2500, 7500)))
+	gc <- c(rep(1, 20), 100)
+	expect_error(simATAC(sp, c(1, 1), file.path(d, "x"), library.size=1000, frip=0.1, gc.bias=gc), "frip must be above 0.1")
+	r <- simATAC(sp, c(1, 1), file.path(d, "x"), library.size=20000, frip=0.2, gc.bias=gc, truth.in.read.names=TRUE)
+	h <- atacTruth(file.path(d, "x"))
+	st <- pmin(h$p1, h$p2)
+	pos <- c(st + 4, st + h$len - 6)
+	inw <- rep(h$chr == "chr1", 2) & ((pos - 1) %% 5000 + 1) %in% 2251:2750
+	expect_lt(abs(mean(inw) - 0.2), 0.01)
+	expect_lt(abs(mean(inw[rep(h$src == "background", 2)]) - SIRAT:::.atacRho(sp$bg, gc / max(gc))), 0.01)
 })

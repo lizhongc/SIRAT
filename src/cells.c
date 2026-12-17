@@ -590,10 +590,9 @@ static int open_outputs(const sirat_crun *run, const char *prefix, FILE ***out, 
 				continue;
 			}
 			out_name(fname, cap, prefix, lane, f);
-			out[lane][f] = fopen(fname, "wb");
+			out[lane][f] = sirat_part_open(fname, msg);
 			if (out[lane][f] == NULL)
 			{
-				snprintf(msg, SIRAT_MSG_LEN, "cannot create the output file '%s'", fname);
 				bad = 1;
 			}
 		}
@@ -602,10 +601,9 @@ static int open_outputs(const sirat_crun *run, const char *prefix, FILE ***out, 
 	{
 		const char *hdr = run->opt->optical > 0 ? "molecule\tcell\ttranscript\tumi\tefficiency\tcopies\treads\toptical\n" : "molecule\tcell\ttranscript\tumi\tefficiency\tcopies\treads\n";
 		out_name(fname, cap, prefix, 0, OUT_TRUTH);
-		out[0][OUT_TRUTH] = fopen(fname, "wb");
+		out[0][OUT_TRUTH] = sirat_part_open(fname, msg);
 		if (out[0][OUT_TRUTH] == NULL)
 		{
-			snprintf(msg, SIRAT_MSG_LEN, "cannot create the output file '%s'", fname);
 			bad = 1;
 		}
 		else
@@ -806,6 +804,17 @@ int sirat_simcells(const sirat_fasta *fa, const sirat_read_opts *opt, const sira
 		}
 	}
 	fname = R_Calloc(strlen(prefix) + 48, char);
+	for (lane = 0; !bad && lane < opt->lanes; lane++)
+	{
+		for (f = 0; !bad && f < NOUT; f++)
+		{
+			if (out[lane][f] != NULL)
+			{
+				out_name(fname, strlen(prefix) + 48, prefix, lane, f);
+				bad = sirat_part_publish(fname, msg);
+			}
+		}
+	}
 	for (lane = 0; lane < opt->lanes; lane++)
 	{
 		for (f = 0; bad && f < NOUT; f++)
@@ -813,7 +822,7 @@ int sirat_simcells(const sirat_fasta *fa, const sirat_read_opts *opt, const sira
 			if (out[lane][f] != NULL)
 			{
 				out_name(fname, strlen(prefix) + 48, prefix, lane, f);
-				remove(fname);
+				sirat_part_remove(fname);
 			}
 		}
 		R_Free(out[lane]);

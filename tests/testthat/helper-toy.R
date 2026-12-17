@@ -1,3 +1,9 @@
+nthr <- function(n)
+{
+	lim <- Sys.getenv("_R_CHECK_LIMIT_CORES_", "")
+	if (nzchar(lim) && !identical(toupper(lim), "FALSE")) pmin(n, 2) else n
+}
+
 tmpdir <- function()
 {
 	d <- tempfile("sirat")

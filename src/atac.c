@@ -1,4 +1,5 @@
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include <R.h>
 #include "SIRAT.h"
@@ -9,6 +10,7 @@
 #define ATAC_NOFF 500
 #define ATAC_OFF0 249
 #define ATAC_DMAX 250
+#define ATAC_NBG 100000
 
 static int atac_class(const sirat_atac *a, int L)
 {
@@ -212,6 +214,25 @@ int sirat_atac_init(sirat_atac *a, const sirat_fasta *fa, int K, const int *chr,
 		}
 	}
 
+	a->bgmax = 0;
+	a->mtmax = 0;
+	for (k = 0; k < a->nint; k++)
+	{
+		int *mx = a->imt[k] ? &a->mtmax : &a->bgmax;
+		if (a->ilen[k] > *mx)
+		{
+			*mx = a->ilen[k];
+		}
+	}
+	a->lpos = lmax + 1;
+	for (k = lmax - lmin; k >= 0; k--)
+	{
+		if (bglenw[k] > 0)
+		{
+			a->lpos = lmin + k;
+		}
+	}
+
 	w = R_Calloc(a->nint + 1, double);
 	for (k = 0; k < a->nint; k++)
 	{
@@ -355,6 +376,101 @@ void sirat_atac_build(const sirat_atac *a, int W, int n, uint64_t seed, int nthr
 	R_Free(nn);
 }
 
+typedef struct
+{
+	int rec;
+	int lo;
+	int hi;
+} atac_win;
+
+static int win_cmp(const void *x, const void *y)
+{
+	const atac_win *u = x;
+	const atac_win *v = y;
+	if (u->rec != v->rec)
+	{
+		return u->rec < v->rec ? -1 : 1;
+	}
+	return (u->lo > v->lo) - (u->lo < v->lo);
+}
+
+static int in_window(const atac_win *win, int K, int rec, int x)
+{
+	int lo = 0;
+	int hi = K;
+	while (lo < hi)
+	{
+		int mid = lo + (hi - lo) / 2;
+		if (win[mid].rec < rec || (win[mid].rec == rec && win[mid].lo <= x))
+		{
+			lo = mid + 1;
+		}
+		else
+		{
+			hi = mid;
+		}
+	}
+	return lo > 0 && win[lo - 1].rec == rec && x <= win[lo - 1].hi;
+}
+
+void sirat_atac_bgtable(const sirat_atac *a, int W, uint64_t seed, double *bg)
+{
+	int K = a->K;
+	atac_win *win;
+	sirat_xo g;
+	int i;
+	int t;
+	if (a->bgint.n == 0)
+	{
+		return;
+	}
+	win = R_Calloc(K, atac_win);
+	for (i = 0; i < K; i++)
+	{
+		win[i].rec = a->chr[i];
+		win[i].lo = a->summit[i] - W / 2 + 1;
+		win[i].hi = a->summit[i] + W / 2;
+	}
+	qsort(win, K, sizeof(atac_win), win_cmp);
+	sirat_xo_seed(&g, seed ^ 0x9e3779b97f4a7c15ULL);
+	for (t = 0; t < ATAC_NBG; t++)
+	{
+		int L = a->lmin + sirat_alias_draw(&a->bglen, &g);
+		int b = sirat_alias_draw(&a->bgint, &g);
+		int s = a->istart[b] + (int)sirat_xo_below(&g, (uint32_t)a->ilen[b]);
+		int rec = a->irec[b];
+		const char *seq = a->fa->seq[rec];
+		int len = a->fa->len[rec];
+		double w = 1;
+		double p;
+		int kappa;
+		int k;
+		if (s + L > a->istart[b] + a->ilen[b] || s - 2 < 0 || s + L > len - 1)
+		{
+			continue;
+		}
+		if (sirat_base_index(seq[s - 2]) < 0 || sirat_base_index(seq[s - 1]) < 0 || sirat_base_index(seq[s + L]) < 0)
+		{
+			continue;
+		}
+		if (a->r != NULL)
+		{
+			w = omega_left(a->r, seq, s + 4) * omega_right(a->r, seq, s + L - 5);
+		}
+		kappa = in_window(win, K, rec, s + 5) + in_window(win, K, rec, s + L - 5);
+		p = 20 * gc_fraction(seq, s, L);
+		k = (int)p;
+		if (k >= 20)
+		{
+			bg[kappa + 3 * 20] += w;
+			continue;
+		}
+		bg[kappa + 3 * k] += w * (k + 1 - p);
+		bg[kappa + 3 * (k + 1)] += w * (p - k);
+	}
+	R_Free(win);
+}
+
 int sirat_atac_sampler(sirat_atac *a, const double *w, const double *pim, double pisig, double pimt, const double *gcw, const double *ml, const double *mr, const int *hasn, char *msg)
 {
 	a->pisig = pisig;
@@ -368,14 +484,14 @@ int sirat_atac_sampler(sirat_atac *a, const double *w, const double *pim, double
 		snprintf(msg, SIRAT_MSG_LEN, "no region or no fragment class has a positive weight");
 		return 1;
 	}
-	if (pisig < 1 && a->bgint.n == 0)
+	if (pisig < 1 && a->bgmax < a->lpos + 3)
 	{
-		snprintf(msg, SIRAT_MSG_LEN, "the genome has no nuclear interval of at least %d bases for background fragments", a->lmin);
+		snprintf(msg, SIRAT_MSG_LEN, "the genome has no nuclear run of at least %d A, C, G, T bases for background fragments", a->lpos + 3);
 		return 1;
 	}
-	if (pimt > 0 && a->mtint.n == 0)
+	if (pimt > 0 && a->mtmax < a->lpos + 3)
 	{
-		snprintf(msg, SIRAT_MSG_LEN, "the genome has no chrM (or MT) record of at least %d bases", a->lmin);
+		snprintf(msg, SIRAT_MSG_LEN, "the genome has no chrM (or MT) run of at least %d A, C, G, T bases", a->lpos + 3);
 		return 1;
 	}
 	return 0;

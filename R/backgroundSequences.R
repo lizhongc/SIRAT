@@ -100,7 +100,7 @@ backgroundSequences <- function(genome.file, output.file, assembly = c("hg38", "
 		url <- sprintf(paste0("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=%s", "&rettype=fasta&seq_start=%d&seq_stop=%d"), r$id, r$from, r$to)
 		dir.create(cache, showWarnings = FALSE, recursive = TRUE)
 		message("Downloading ", url, " ...")
-		utils::download.file(url, f, mode = "wb", quiet = TRUE)
+		.download(url, f)
 	}
 	x <- readLines(f)
 	toupper(paste(x[!startsWith(x, ">")], collapse = ""))

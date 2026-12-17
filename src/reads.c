@@ -269,10 +269,9 @@ int sirat_simreads(const sirat_fasta *fa, const sirat_frags *fs, const char *pre
 	for (f = 0; !bad && f < 2; f++)
 	{
 		snprintf(fname, strlen(prefix) + 20, "%s_R%d.fastq.gz", prefix, f + 1);
-		out[f] = fopen(fname, "wb");
+		out[f] = sirat_part_open(fname, msg);
 		if (out[f] == NULL)
 		{
-			snprintf(msg, SIRAT_MSG_LEN, "cannot create the output file '%s'", fname);
 			bad = 1;
 		}
 	}
@@ -305,12 +304,17 @@ int sirat_simreads(const sirat_fasta *fa, const sirat_frags *fs, const char *pre
 		}
 	}
 
+	for (f = 0; !bad && f < 2; f++)
+	{
+		snprintf(fname, strlen(prefix) + 20, "%s_R%d.fastq.gz", prefix, f + 1);
+		bad = sirat_part_publish(fname, msg);
+	}
 	for (f = 0; bad && f < 2; f++)
 	{
 		if (out[f] != NULL)
 		{
 			snprintf(fname, strlen(prefix) + 20, "%s_R%d.fastq.gz", prefix, f + 1);
-			remove(fname);
+			sirat_part_remove(fname);
 		}
 	}
 	R_Free(fname);

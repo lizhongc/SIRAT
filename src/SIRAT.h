@@ -23,6 +23,9 @@ int sirat_xo_bit(sirat_xo *);
 
 int sirat_grow(void **, int *, int, size_t);
 int sirat_grow_bytes(unsigned char **, size_t *, size_t);
+FILE *sirat_part_open(const char *, char *);
+int sirat_part_publish(const char *, char *);
+void sirat_part_remove(const char *);
 
 typedef void (*sirat_work_fn)(void *, int, long long);
 typedef int (*sirat_drain_fn)(void *, int, char *);
@@ -153,6 +156,9 @@ typedef struct
 	int *imt;
 	sirat_alias bgint;
 	sirat_alias mtint;
+	int bgmax;
+	int mtmax;
+	int lpos;
 	int mt;
 	sirat_alias region;
 	sirat_alias cls;
@@ -166,6 +172,7 @@ typedef struct
 
 int sirat_atac_init(sirat_atac *, const sirat_fasta *, int, const int *, const int *, const sirat_atac_presets *, char *);
 void sirat_atac_build(const sirat_atac *, int, int, uint64_t, int, double *, double *, double *, int *);
+void sirat_atac_bgtable(const sirat_atac *, int, uint64_t, double *);
 int sirat_atac_sampler(sirat_atac *, const double *, const double *, double, double, const double *, const double *, const double *, const int *, char *);
 void sirat_atac_draw(const void *, sirat_xo *, int *, int *, int *, int *, int *);
 void sirat_atac_free(sirat_atac *);

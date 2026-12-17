@@ -124,3 +124,16 @@ test_that("a degradation that leaves no fragment is refused with a clear message
 	r <- simBulk(fa, c(1, 1), file.path(d, "y"), library.size=100, degradation.rate=100, fragment.length="long", fragment.length.min=6900L, fragment.length.max=15000L, fragment.length.mean=9500, fragment.length.sd=1500)
 	expect_true(all(r$EffectiveLength > 0))
 })
+
+test_that("a failed download leaves no file behind and says what failed", {
+	d <- tmpdir()
+	src <- file.path(d, "src.txt")
+	writeLines(c("a", "b"), src)
+	dest <- file.path(d, "got.txt")
+	SIRAT:::.download(paste0("file://", normalizePath(src)), dest)
+	expect_identical(readLines(dest), c("a", "b"))
+	bad <- file.path(d, "bad.txt")
+	expect_error(suppressWarnings(SIRAT:::.download(paste0("file://", file.path(normalizePath(d), "missing.txt")), bad)), "cannot download .*missing.txt")
+	expect_false(file.exists(bad))
+	expect_length(list.files(d, "\\.part$"), 0L)
+})

@@ -76,7 +76,7 @@ test_that("Drop-seq layout, no index read, sparse input, and thread independence
 	expect_true(all(strsplit(paste(r2[seq(4, length(r2), 4)][1:200], collapse=""), "")[[1]] %in% getQualityProfile("nextseq-dropseq")$symbols))
 	expect_identical(r$cells$molecules, as.integer(rowSums(cs$m)))
 	set.seed(3)
-	simCells(cs$fa, cs$m, file.path(d, "e"), library.size=5000, quality.profile="nextseq-dropseq", nthreads=4)
+	simCells(cs$fa, cs$m, file.path(d, "e"), library.size=5000, quality.profile="nextseq-dropseq", nthreads=nthr(4))
 	files <- c("_S1_L001_R1_001.fastq.gz", "_S1_L001_R2_001.fastq.gz")
 	expect_identical(unname(tools::md5sum(file.path(d, paste0("e", files)))), unname(tools::md5sum(file.path(d, paste0("d", files)))))
 })
@@ -308,6 +308,8 @@ test_that("loadDroplets keeps the ambient share at any loading and makes barcode
 	}
 	expect_error(loadDroplets(pool, ambient.fraction=1), "ambient.fraction")
 	expect_error(loadDroplets(pool, barcode.length=40), "barcode.length")
+	expect_error(loadDroplets(pool[1:500, ], droplets=62500, barcode.length=4), "256 distinct barcodes")
+	expect_identical(nrow(loadDroplets(pool[1:100, ], droplets=1000, ambient.fraction=0, barcode.length=4)$droplets) <= 256L, TRUE)
 	set.seed(14)
 	dd <- loadDroplets(pool[1:40, ], droplets=400, barcode.length=12)
 	expect_true(all(nchar(dd$droplets$barcode) == 12L))

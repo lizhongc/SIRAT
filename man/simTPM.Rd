@@ -30,6 +30,10 @@ level is the reference group.}
 \code{\link[=makeDesign]{makeDesign()}} draws a design independently for each non-reference
 level; or a design data frame (\code{GeneID}, \code{level}, \code{case}, \code{lfc},
 \code{isoform}), for example from \code{makeDesign()} and edited, used as it is.
+In a design data frame, factor columns are read from their labels; \code{DTU} and \code{DTEDTU} take one isoform and \code{DTUswap} two
+distinct isoforms; and a row that leaves its gene
+unchanged against the reference level (for example a \code{DTUswap} of two isoforms that the
+centring of the gene's \code{DTE} or \code{DTEDTU} effects makes equal) is an error.
 \code{list()} gives no differential expression.}
 
 \item{params}{The biological variation, a list from
@@ -104,6 +108,20 @@ expected count of transcript \eqn{t} in sample \eqn{i} is
 \code{library.size}, \eqn{M} the group mean TPM and \eqn{\ell} the effective length.
 }
 \examples{
+set.seed(1)
+b <- data.frame(TranscriptID = paste0("t", 1:300), GeneID = paste0("g", rep(1:100, each = 3)),
+                Baseline = rexp(300))
+tp <- simTPM(b, group = rep(c("A", "B"), each = 3),
+             de = list(DTE = list(prop = 0.05, lfc = 1), DTU = list(prop = 0.05, lfc = 2)),
+             library.size = 1e6)
+tp
+
+# full control: draw a design, edit it, and use it
+d <- makeDesign(b, group = rep(c("A", "B"), each = 3))
+d$lfc[d$case == "DTE"] <- 2
+tp2 <- simTPM(b, group = rep(c("A", "B"), each = 3), de = d, library.size = 1e6)
+
+# with the baseline of salmon quantifications
 \dontrun{
 b <- makeBaseline("salmon", dist = "EB")
 tp <- simTPM(b, group = rep(c("A", "B"), each = 3),

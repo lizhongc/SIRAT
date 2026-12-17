@@ -23,13 +23,17 @@ simCounts(abundance, params = simParams(), library.size = 2e7, group = NULL,
 With a vector \code{params$mean}, the gene-wise factor \eqn{\delta_g} is drawn once per gene with log-mean 0 and
 multiplied by \eqn{e^{\code{mean}_{c(i)}}} in group \eqn{c(i)}: the groups differ in the level of their dispersions but
 the same genes are hypervariable in every group. This gives genes with equal means and unequal variances
-between groups when combined with \code{de = list(prop = 0)} in \code{\link{simAbundance}}.
+between groups when combined with \code{de = list(prop = 0)} in \code{\link{simAbundance}}, without PCR (see below).
 Likewise \code{duplication.rate}, \code{pcr.cycles} and \code{pcr.efficiency} may be given per group, for groups prepared with different library protocols; a group with \code{duplication.rate = NA} has no library step.
 
 In a sample with PCR, the reads are drawn at rate \eqn{N^{\mu}_i X_{gi}/\sum_h X_{hi}} with
 \eqn{N^{\mu}_i = \sum_h \mu_{hi}}: the sequencer reads a fixed number of fragments from the amplified pool, so
 each PCR library keeps its expected size, and the sample-level variation of \eqn{\sum_h \lambda_{hi}} is not
 passed on. Samples without PCR are Poisson around \eqn{\lambda_{gi}} and keep that variation.
+With PCR, \eqn{\mu_{gi}} is therefore the target before amplification: the expected read count
+\eqn{E[N^{\mu}_i X_{gi}/\sum_h X_{hi}]} is in general not \eqn{\mu_{gi}}, and it depends on the dispersions, so
+groups with equal \eqn{\mu_{gi}} but different dispersions need not have equal mean counts, most visibly when a few
+genes take most of the library. A pool without molecules gives zero counts.
 }
 \value{
 A list of class \code{"simCounts"}: \code{counts} (integer genes x samples), \code{mu}, \code{phi}, \code{delta}

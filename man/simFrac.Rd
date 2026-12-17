@@ -6,7 +6,8 @@ Simulates a library sequenced \code{size} times deeper than \code{library.size} 
 With duplication rate \eqn{d} in \code{params} (\eqn{d = 0} if \code{duplication.rate} is \code{NULL}), the deeper
 library has duplication rate \eqn{1 - (1 - d)/\code{size}}: each unique molecule is read \code{size} times more often.
 The fractions are multiples of \code{1/size} with the mean of counts at library size \code{library.size}, and their
-technical variance is that of the deeper library divided by \code{size}, slightly above Poisson.
+technical variance is that of the deeper library divided by \code{size}\eqn{^2} (its variance-to-mean ratio divided
+by \code{size}), slightly above Poisson.
 }
 \usage{
 simFrac(abundance, params = simParams(), library.size = 2e7, size = 10, ...)

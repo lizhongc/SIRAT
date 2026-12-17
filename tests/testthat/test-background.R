@@ -76,10 +76,10 @@ test_that("background output is thread-invariant, also with molecules and the gl
 	d <- tmpdir()
 	b <- bgSetup(d)
 	a <- runSim(6, file.path(d, "a"), b$fa, c(1, 2), library.size=30001, truth.in.read.names=TRUE, background=b$bg, nthreads=1)
-	c4 <- runSim(6, file.path(d, "c"), b$fa, c(1, 2), library.size=30001, truth.in.read.names=TRUE, background=b$bg, nthreads=4)
+	c4 <- runSim(6, file.path(d, "c"), b$fa, c(1, 2), library.size=30001, truth.in.read.names=TRUE, background=b$bg, nthreads=nthr(4))
 	expect_identical(c4, a)
 	g1 <- runSim(7, file.path(d, "g1"), b$fa, c(1, 2), library.size=30001, background=b$bg, duplication.rate=0.3, umi.length=8, read.order="global", nthreads=1)
-	g3 <- runSim(7, file.path(d, "g3"), b$fa, c(1, 2), library.size=30001, background=b$bg, duplication.rate=0.3, umi.length=8, read.order="global", nthreads=3)
+	g3 <- runSim(7, file.path(d, "g3"), b$fa, c(1, 2), library.size=30001, background=b$bg, duplication.rate=0.3, umi.length=8, read.order="global", nthreads=nthr(3))
 	expect_identical(g3, g1)
 })
 

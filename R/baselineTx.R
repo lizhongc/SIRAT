@@ -45,7 +45,7 @@
 	dir.create(cache, showWarnings = FALSE, recursive = TRUE)
 	url <- paste0(getOption("SIRAT.baselineURL", .baselineURL), "/", file)
 	message("Downloading ", url, " ...")
-	utils::download.file(url, path, mode = "wb", quiet = TRUE)
+	.download(url, path)
 	if (unname(tools::md5sum(path)) != md5) {
 		unlink(path)
 		stop("the download of ", url, " is damaged (md5 mismatch); try again")

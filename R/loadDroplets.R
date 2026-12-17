@@ -63,6 +63,7 @@ loadDroplets <- function(molecules, cells.loaded=nrow(molecules), droplets=62500
 
 .randomBarcodes <- function(n, len)
 {
+	if(n > 4^len) stop("barcode.length = ", len, " gives ", 4^len, " distinct barcodes, fewer than the ", n, " droplets in use; use longer barcodes or fewer droplets.")
 	bc <- character(0)
 	while(length(bc) < n){
 		new <- vapply(seq_len(n - length(bc)), function(i) paste(sample(c("A", "C", "G", "T"), len, TRUE), collapse=""), "")

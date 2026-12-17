@@ -47,13 +47,20 @@ Four cases are built in (\code{"DTE"}, \code{"DTU"}, \code{"DTUswap"}, \code{"DT
 does.
 }
 \examples{
-\dontrun{
 # the most abundant isoform switches off by 2^lfc, the rest are unchanged
 registerCase("MAJOR",
   eligible = function(B) sum(B > 0) >= 2,
   isoform = function(B) which.max(B),
   effect = function(B, lfc, a) { B[a] <- B[a] * 2^-abs(lfc); B })
 caseNames()
+set.seed(1)
+b <- data.frame(TranscriptID = paste0("t", 1:300), GeneID = paste0("g", rep(1:100, each = 3)),
+                Baseline = rexp(300))
+simTPM(b, group = rep(c("A", "B"), each = 3), library.size = 1e6,
+       de = list(DTE = list(prop = 0.05), MAJOR = list(prop = 0.05, lfc = 2)))
+
+# with the baseline of salmon quantifications
+\dontrun{
 simTPM(makeBaseline("salmon"), group = rep(c("A", "B"), each = 3),
        de = list(DTE = list(prop = 0.05), MAJOR = list(prop = 0.05, lfc = 2)))
 }

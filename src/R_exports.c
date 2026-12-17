@@ -482,14 +482,13 @@ static SEXP atacbuild_body(void *data)
 	uint64_t seed = seed_from_r(el(args, "seed"));
 	int nthreads = sirat_threads(asInteger(el(args, "nthreads")));
 	int K = LENGTH(summit);
-	const char *names[9] = {"omega", "ml", "mr", "hasn", "name", "length", "bgint", "chrm", "wmax"};
+	const char *names[9] = {"omega", "ml", "mr", "hasn", "name", "length", "bg", "chrm", "wmax"};
 	SEXP out;
 	SEXP nm;
 	SEXP omega;
 	SEXP dim;
-	SEXP bgint;
+	SEXP bg;
 	int *chr;
-	int nbg = 0;
 	double mtlen = 0;
 	int k;
 
@@ -532,21 +531,14 @@ static SEXP atacbuild_body(void *data)
 		{
 			mtlen += a->ilen[k];
 		}
-		else
-		{
-			nbg++;
-		}
 	}
-	bgint = PROTECT(allocVector(INTSXP, nbg));
-	nbg = 0;
-	for (k = 0; k < a->nint; k++)
+	bg = PROTECT(allocMatrix(REALSXP, 3, 21));
+	for (k = 0; k < 63; k++)
 	{
-		if (!a->imt[k])
-		{
-			INTEGER(bgint)[nbg++] = a->ilen[k];
-		}
+		REAL(bg)[k] = 0;
 	}
-	SET_VECTOR_ELT(out, 6, bgint);
+	sirat_atac_bgtable(a, W, seed, REAL(bg));
+	SET_VECTOR_ELT(out, 6, bg);
 	SET_VECTOR_ELT(out, 7, ScalarReal(mtlen));
 	SET_VECTOR_ELT(out, 8, ScalarReal(a->wmax));
 	for (k = 0; k < 9; k++)

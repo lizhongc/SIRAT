@@ -23,10 +23,10 @@ A region fragment of length \eqn{L} whose midpoint lies \eqn{D} bases from the s
 
 For each region and each of the four classes, \code{n.proposals} fragments are drawn from the presets, and their Tn5 weights, GC fractions and numbers of insertions in the window are accumulated on the GC grid of \code{gc.bias}. Since GC weights are interpolated linearly, these 4 x 63 numbers per region give the mean acceptance of each class, the mean acceptance \code{Alpha} and the window probabilities \code{P1}, \code{P2} of every sample and every GC curve (\code{\link{simATAC}}); all samples share the same proposals.
 
-The background is the set of runs of A, C, G and T (of at least 20 bases) on every record other than chrM (or MT). The probabilities that a background fragment places one or two insertions in a window, and the share of background insertions in windows, are computed in closed form from the run lengths.
+The background is the set of runs of A, C, G and T (of at least 20 bases) on every record other than chrM (or MT). The share of background insertions that fall in windows is estimated by Monte Carlo from 100,000 background fragments drawn as \code{\link{simATAC}} draws them (length, run, position and the Tn5 weights of both ends), tabulated by GC content so that \code{simATAC} can apply its \code{gc.bias}; with sequence bias that correlates with the regions, this share differs from the share of the genome that the windows cover.
 }
 \value{
-An object of class \code{atacSampler}, a list with the regions (\code{id}, \code{chr}, \code{summit}), the settings, the Monte Carlo table \code{omega} (regions x 4 classes x 3 x 21; about 2 kB per region), the Tn5 bounds \code{ml} and \code{mr}, the log-intensities \code{A}, the background window probabilities \code{Q1}, \code{Q2} and share \code{rho}, the genome records and the length of chrM. It holds no sequence; \code{\link{simATAC}} reads \code{genome.file} again.
+An object of class \code{atacSampler}, a list with the regions (\code{id}, \code{chr}, \code{summit}), the settings, the Monte Carlo table \code{omega} (regions x 4 classes x 3 x 21; about 2 kB per region), the Tn5 bounds \code{ml} and \code{mr}, the log-intensities \code{A}, the background table \code{bg} (insertions in windows 0, 1, 2 x 21 GC bins) and the share \code{rho} of background insertions in windows without GC bias, the genome records and the length of chrM. It holds no sequence; \code{\link{simATAC}} reads \code{genome.file} again.
 }
 \author{Lizhong Chen}
 \seealso{\code{\link{simATAC}}}

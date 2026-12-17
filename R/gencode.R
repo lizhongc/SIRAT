@@ -38,9 +38,19 @@
 	gtf <- file.path(cache, basename(url))
 	if (!file.exists(gtf)) {
 		message("Downloading ", url, " ...")
-		utils::download.file(url, gtf, mode = "wb")
+		.download(url, gtf, quiet = FALSE)
 	}
 	gtf
+}
+
+.download <- function(url, dest, quiet = TRUE) {
+	part <- paste0(dest, ".part")
+	on.exit(unlink(part))
+	ok <- tryCatch(utils::download.file(url, part, mode = "wb", quiet = quiet) == 0L, error = conditionMessage, warning = conditionMessage)
+	if (!isTRUE(ok))
+		stop("cannot download ", url, if (is.character(ok)) paste0(" (", ok, ")"), "; check the internet connection or try again later")
+	if (!file.rename(part, dest)) stop("cannot save the download as '", dest, "'")
+	invisible(dest)
 }
 
 .gencodeTable <- function(assembly, release, cache) {

@@ -176,11 +176,14 @@ static int emit_pair(const sirat_mrun *run, sirat_mws *w, const sirat_mol *m, co
 
 	if (dimer)
 	{
-		for (k = 0; k < u; k++)
+		if (!optical)
 		{
-			w->umi_obs[k] = "ACGT"[sirat_xo_below(g, 4)];
+			for (k = 0; k < u; k++)
+			{
+				w->umi_obs[k] = "ACGT"[sirat_xo_below(g, 4)];
+			}
+			w->umi_obs[u] = 0;
 		}
-		w->umi_obs[u] = 0;
 	}
 	else
 	{
@@ -706,10 +709,9 @@ static int open_outputs(const sirat_mrun *run, const char *prefix, const int *us
 			continue;
 		}
 		snprintf(fname, strlen(prefix) + 32, "%s%s", prefix, out_suffix[f]);
-		out[f] = fopen(fname, "wb");
+		out[f] = sirat_part_open(fname, msg);
 		if (out[f] == NULL)
 		{
-			snprintf(msg, SIRAT_MSG_LEN, "cannot create the output file '%s'", fname);
 			bad = 1;
 		}
 	}
@@ -836,15 +838,22 @@ int sirat_simreads_mol(const sirat_fasta *fa, const sirat_frags *fs, const char 
 		}
 	}
 
-	if (bad)
 	{
 		char *fname = R_Calloc(strlen(prefix) + 32, char);
-		for (f = 0; f < NOUT; f++)
+		for (f = 0; !bad && f < NOUT; f++)
 		{
 			if (out[f] != NULL)
 			{
 				snprintf(fname, strlen(prefix) + 32, "%s%s", prefix, out_suffix[f]);
-				remove(fname);
+				bad = sirat_part_publish(fname, msg);
+			}
+		}
+		for (f = 0; bad && f < NOUT; f++)
+		{
+			if (out[f] != NULL)
+			{
+				snprintf(fname, strlen(prefix) + 32, "%s%s", prefix, out_suffix[f]);
+				sirat_part_remove(fname);
 			}
 		}
 		R_Free(fname);
